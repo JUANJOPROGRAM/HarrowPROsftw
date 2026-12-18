@@ -198,6 +198,7 @@
 
                 <!-- Selector de acción -->
                 <SelectorBar x:Name="ModeSelector" Grid.Row="1" Margin="0,14,0,0" HorizontalAlignment="Stretch"
+                             Visibility="{x:Bind app:Fx.Vis(ViewModel.IsAssignable), Mode=OneWay}"
                              SelectionChanged="ModeSelector_SelectionChanged"
                              AutomationProperties.Name="Qué hace este control">
                     <SelectorBarItem x:Name="ModeButton" Text="Botón" Tag="Botón" FontSize="13"
@@ -211,7 +212,8 @@
                 </SelectorBar>
 
                 <!-- Contenido según la acción -->
-                <Grid Grid.Row="2" Margin="0,10,0,0">
+                <Grid Grid.Row="2" Margin="0,10,0,0"
+                      Visibility="{x:Bind app:Fx.Vis(ViewModel.IsAssignable), Mode=OneWay}">
                     <GridView x:Name="TargetsGrid" SelectionMode="None" IsItemClickEnabled="True"
                               ItemClick="TargetsGrid_ItemClick" ItemContainerStyle="{StaticResource ChipItemStyle}"
                               Visibility="{x:Bind app:Fx.Vis(ViewModel.ShowTargets), Mode=OneWay}"
@@ -271,8 +273,53 @@
                     </Grid>
                 </Grid>
 
+                <!-- Guía de los botones que gestiona el propio mando -->
+                <ScrollViewer x:Name="GuideScroll" Grid.Row="1" Grid.RowSpan="2" Margin="0,16,-20,0" Padding="0,0,20,0"
+                              Visibility="{x:Bind app:Fx.Vis(ViewModel.IsGuide), Mode=OneWay}">
+                    <ItemsControl ItemsSource="{x:Bind ViewModel.Guide.Sections, Mode=OneWay}" IsTabStop="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="app:GuideSection">
+                                <StackPanel Margin="0,0,0,20" Spacing="8">
+                                    <TextBlock Text="{x:Bind Title, Mode=OneTime}" FontSize="14" FontWeight="SemiBold"
+                                               TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level3"/>
+                                    <ItemsControl ItemsSource="{x:Bind NumberedSteps, Mode=OneTime}" IsTabStop="False">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="app:GuideStep">
+                                                <Grid ColumnSpacing="8" Margin="0,0,0,6">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="16"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{x:Bind Number, Mode=OneTime}" FontSize="13"
+                                                               Foreground="{StaticResource AppAccentTextBrush}"/>
+                                                    <TextBlock Grid.Column="1" Text="{x:Bind Text, Mode=OneTime}" FontSize="13"
+                                                               TextWrapping="Wrap"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="{x:Bind Note, Mode=OneTime}" Style="{StaticResource CaptionText}"
+                                               Visibility="{x:Bind app:Fx.VisText(Note), Mode=OneTime}"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <Border Grid.Row="3" Style="{StaticResource HairlineBorder}" BorderThickness="0,1,0,0" Padding="0,14,0,0"
+                        Visibility="{x:Bind app:Fx.VisText(ViewModel.Guide.TestHint), Mode=OneWay, FallbackValue=Collapsed}">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="Comprobar" FontSize="14" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="ListenText" Style="{StaticResource BodySecondaryText}" FontSize="13"
+                                   TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                        <Button x:Name="ListenButton" Content="Escuchar el mando" HorizontalAlignment="Stretch"
+                                Click="ListenButton_Click"/>
+                    </StackPanel>
+                </Border>
+
                 <!-- Pie fijo -->
-                <StackPanel Grid.Row="3" Margin="0,12,0,0">
+                <StackPanel Grid.Row="3" Margin="0,12,0,0"
+                            Visibility="{x:Bind app:Fx.Vis(ViewModel.IsAssignable), Mode=OneWay}">
                     <Grid ColumnSpacing="8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="1.45*"/>

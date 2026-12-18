@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Reflection;
 using HarrowStudio.Application;
 using HarrowStudio.Domain;
 using Microsoft.UI.Dispatching;
@@ -54,6 +53,10 @@ public sealed class MainViewModel : Observable
 
     public ObservableCollection<ControlRow> Controls { get; } = [];
 
+    /// <summary>Traseros, TURBO, CLEAR y LED: van en la lista, pero no forman parte del perfil.</summary>
+    private readonly IReadOnlyList<ControlRow> _guideRows = ControlGuide.All
+        .Select(item => new ControlRow(item.Info, new ButtonBinding(item.Info.Source, item.Info.Source), item.Guide)).ToList();
+
     /// <summary>Los controles agrupados (Botones, Gatillos...), para la lista; se rehace al cargar.</summary>
     public IReadOnlyList<ControlGroup> ControlGroups { get; private set; } = [];
     public ObservableCollection<MacroItem> Macros { get; } = [];
@@ -81,12 +84,16 @@ public sealed class MainViewModel : Observable
         set
         {
             if (value is null) return;
-            var row = Controls.FirstOrDefault(item => item.Source == value);
+            var row = Controls.Concat(_guideRows).FirstOrDefault(item => item.Source == value);
             if (row is not null) SelectedControl = row;
         }
     }
 
     public string EditorMode => _editorMode;
+
+    public ControlGuide? Guide => _selectedControl?.Guide;
+    public bool IsGuide => Guide is not null;
+    public bool IsAssignable => !IsGuide;
 
     public bool ShowTargets => _editorMode is Assignment.Button or Assignment.Turbo;
     public bool ShowMacroPicker => _editorMode == Assignment.Macro;
@@ -155,8 +162,6 @@ public sealed class MainViewModel : Observable
     public string ProfileFolder { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HarrowStudio", "profiles");
 
-    public string AppVersion { get; } = ReadAppVersion();
-
     public string SaveLabel => _saveLabel;
     public bool SaveFailed => _saveFailed;
 
@@ -194,9 +199,11 @@ public sealed class MainViewModel : Observable
             RebuildMacros(null);
             UpdateMacroUsers();
             RefreshModified();
-            ControlGroups = ControlCatalog.Groups
-                .Select(group => new ControlGroup(group, Controls.Where(row => row.Group == group)))
-                .ToList();
+            ControlGroups =
+            [
+                new ControlGroup(ControlGuide.Group, _guideRows),
+                .. ControlCatalog.Groups.Select(group => new ControlGroup(group, Controls.Where(row => row.Group == group)))
+            ];
             Raise(nameof(ControlGroups));
             SelectInternal(Controls[0]);
         }
@@ -251,6 +258,9 @@ public sealed class MainViewModel : Observable
         _editorMode = row.Binding.Action;
         Raise(nameof(SelectedControl));
         Raise(nameof(SelectedSource));
+        Raise(nameof(Guide));
+        Raise(nameof(IsGuide));
+        Raise(nameof(IsAssignable));
         NotifyEditor();
     }
 
@@ -359,7 +369,8 @@ public sealed class MainViewModel : Observable
     }
 
     public string DescribeControl(string source) =>
-        Controls.FirstOrDefault(row => row.Source == source)?.Summary ?? string.Empty;
+        _guideRows.FirstOrDefault(row => row.Source == source)?.Guide!.Summary
+        ?? Controls.FirstOrDefault(row => row.Source == source)?.Summary ?? string.Empty;
 
     private void OnBindingPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -598,11 +609,5 @@ public sealed class MainViewModel : Observable
         _saveFailed = failed;
         Raise(nameof(SaveLabel));
         Raise(nameof(SaveFailed));
-    }
-
-    private static string ReadAppVersion()
-    {
-        var version = Assembly.GetExecutingAssembly().GetName().Version;
-        return version is null ? "desconocida" : $"v{version.Major}.{version.Minor}.{Math.Max(version.Build, 0)}";
     }
 }

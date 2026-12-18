@@ -54,12 +54,16 @@ public static class Assignment
 }
 
 /// <summary>Un control del mando con su asignación, para las listas y el panel.</summary>
-public sealed class ControlRow(ControlInfo info, ButtonBinding binding) : Observable
+public sealed class ControlRow(ControlInfo info, ButtonBinding binding, ControlGuide? guide = null) : Observable
 {
     private bool _isPressed;
 
     public ControlInfo Info { get; } = info;
     public ButtonBinding Binding { get; } = binding;
+
+    /// <summary>Solo en los botones que gestiona el propio mando: no se asignan, se explican.</summary>
+    public ControlGuide? Guide { get; } = guide;
+
     public string Source => Info.Source;
     public string Group => Info.Group;
 
@@ -71,7 +75,7 @@ public sealed class ControlRow(ControlInfo info, ButtonBinding binding) : Observ
 
     public bool IsModified => !Assignment.IsOriginal(Binding, Source);
     public string Summary => Assignment.Summary(Binding, Source);
-    public string Sentence => Assignment.Sentence(Binding, Source);
+    public string Sentence => Guide?.Sentence ?? Assignment.Sentence(Binding, Source);
 
     public override string ToString() => Info.LongName;
 

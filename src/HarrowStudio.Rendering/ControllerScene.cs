@@ -49,9 +49,6 @@ public sealed class ControllerScene
 
     public void Resize(double width, double height) => (Width, Height) = ((float)Math.Max(1, width), (float)Math.Max(1, height));
 
-    /// <summary>Explicación de un control que se puede señalar pero no asignar, o <c>null</c>.</summary>
-    public static string? Information(string control) => ControllerModel.Informative.GetValueOrDefault(control);
-
     /// <summary>Refleja el mando físico. Devuelve si hay algo nuevo que dibujar.</summary>
     public bool UpdateState(IReadOnlyCollection<string> pressed, double leftX, double leftY, double rightX, double rightY, double leftTrigger, double rightTrigger)
     {
@@ -107,7 +104,12 @@ public sealed class ControllerScene
     {
         if (!_model.Anchors.TryGetValue(control, out var anchor)) return null;
         if (Vector3.TransformNormal(anchor.Normal, Rotation(_yaw.Target, _pitch.Target)).Z >= .45f) return null;
-        return control is "LT" or "RT" or "LB" or "RB" ? ControllerViewPreset.Top : ControllerViewPreset.Front;
+        return control switch
+        {
+            "LT" or "RT" or "LB" or "RB" => ControllerViewPreset.Top,
+            "ML" or "MR" => ControllerViewPreset.Back,
+            _ => ControllerViewPreset.Front
+        };
     }
 
     /// <summary>Avanza la animación y devuelve si todavía queda movimiento.</summary>

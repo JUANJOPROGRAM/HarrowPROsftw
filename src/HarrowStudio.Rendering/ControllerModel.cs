@@ -19,17 +19,10 @@ internal sealed class ControllerModel
     private static readonly Rgb Rubber = new Rgb(30, 31, 34);
     private static readonly Rgb Plastic = new Rgb(46, 48, 53);
     private static readonly Rgb Gloss = new Rgb(17, 18, 20);
-    private const string RightBack = "MR (trasero derecho)", LeftBack = "ML (trasero izquierdo)";
+    private const string RightBack = "MR", LeftBack = "ML";
 
     /// <summary>Centro de los botones traseros: distancia al eje y altura.</summary>
     public static readonly Vec2 BackButton = new(.57, -.16);
-
-    /// <summary>Controles que se pueden señalar pero no asignar, con su explicación.</summary>
-    public static readonly IReadOnlyDictionary<string, string> Informative = new Dictionary<string, string>
-    {
-        [LeftBack] = "Repite otro botón. Se elige en el propio mando.",
-        [RightBack] = "Repite otro botón. Se elige en el propio mando."
-    };
 
     private readonly List<Part> _parts = [];
     private readonly Dictionary<string, (Vector3 Point, Vector3 Normal)> _anchors = [];
@@ -109,21 +102,25 @@ internal sealed class ControllerModel
         Anchor(control, place, new Vec3(0, 0, .06));
     }
 
-    /// <summary>Botones que el mando gestiona por sí mismo y no se pueden reasignar.</summary>
+    /// <summary>Logotipo y botones que gestiona el propio mando (LED, TURBO y CLEAR): se eligen para ver su guía.</summary>
     private void AddFixedButtons()
     {
         _parts.Add(new Part(
             MeshTools.Lathe([new(.19, -.05), new(.19, .022), new(.182, .032), new(.168, .032), new(.162, .022), new(.10, .030), new(0, .032)], 64, .19),
             Place(733, 179), Dark, .7,
             Glow: ControllerTextures.Glyph("M 24,44 L 46,34 L 76,30 L 58,44 L 70,46 L 54,55 L 60,62 L 44,62 L 34,74 L 36,58 L 24,58 Z", ControllerTextures.Led, 2, filled: true)));
-        _parts.Add(new Part(MeshTools.Lathe([new(.085, -.05), new(.085, .035), new(.07, .05), new(0, .055)], 40), Place(735, 451), Plastic));
+        var led = Place(735, 451);
+        _parts.Add(new Part(MeshTools.Lathe([new(.085, -.05), new(.085, .035), new(.07, .05), new(0, .055)], 40), led, Plastic, Control: "LED", Motion: Motion.Press));
+        Anchor("LED", led, new Vec3(0, 0, .055));
 
         var corners = new[] { (470d, 124d), (512, 124), (563, 166), (563, 222) }.Select(p => ControllerTextures.ToWorld(p.Item1, p.Item2)).ToList();
         var center = new Vec2(corners.Average(p => p.X), corners.Average(p => p.Y));
         foreach (var mirror in new[] { 1, -1 })
         {
             var outline = corners.Select(p => new Vec2((p.X - center.X) * mirror, p.Y - center.Y)).ToList();
-            _parts.Add(new Part(MeshTools.Extrude(MeshTools.Round(outline, .025), -.08, .05, .02), Place(new Vec2(center.X * mirror, center.Y)), Plastic, .4));
+            var (name, place) = (mirror > 0 ? "TURBO" : "CLEAR", Place(new Vec2(center.X * mirror, center.Y)));
+            _parts.Add(new Part(MeshTools.Extrude(MeshTools.Round(outline, .025), -.08, .05, .02), place, Plastic, .4, name, Motion.Press));
+            Anchor(name, place, new Vec3(0, 0, .05));
         }
     }
 

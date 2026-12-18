@@ -20,6 +20,11 @@ public sealed partial class ControllerPage : UserControl
     private DateTime _captureDeadline;
     private HashSet<string> _previousPressed = new(StringComparer.OrdinalIgnoreCase);
 
+    private static readonly TimeSpan ListenTimeout = TimeSpan.FromSeconds(15);
+    private readonly PressRecorder _recorder = new();
+    private readonly System.Diagnostics.Stopwatch _listenClock = new();
+    private bool _listening;
+
     public ControllerPage()
     {
         InitializeComponent();
@@ -84,6 +89,9 @@ public sealed partial class ControllerPage : UserControl
             case nameof(MainViewModel.SelectedControl):
                 SyncList();
                 if (_capturing) CancelCapture("Detección cancelada.");
+                StopListening();
+                GuideScroll.ChangeView(null, 0, null, disableAnimation: true);
+                ListenText.Text = _viewModel.Guide?.TestHint ?? string.Empty;
                 break;
             case nameof(MainViewModel.EditorMode):
                 SyncModeSelector();
@@ -179,6 +187,7 @@ public sealed partial class ControllerPage : UserControl
             if (state.IsConnected) UpdateMeters(state);
         }
         ReadCapturedButton();
+        ReadListening();
     }
 
     private void UpdateMeters(HarrowStudio.Domain.ControllerState state)
@@ -257,10 +266,49 @@ public sealed partial class ControllerPage : UserControl
 
     public void CancelCapture(string? status)
     {
+        StopListening();
         _capturing = false;
         CaptureButton.Content = "Detectar con el mando";
         if (status is not null) SetCaptureStatus(status, isError: false);
         else CaptureStatus.Visibility = Visibility.Collapsed;
+    }
+
+    // ---- Escuchar el mando (traseros y turbo) ----
+
+    private void ListenButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_listening) { StopListening(); return; }
+        if (!_viewModel.IsConnected)
+        {
+            ListenText.Text = "Conecta el mando para poder comprobarlo.";
+            return;
+        }
+        _recorder.Start(_viewModel.Controller.PressedButtons);
+        _listenClock.Restart();
+        _listening = true;
+        ListenButton.Content = "Dejar de escuchar";
+        ListenText.Text = "Escuchando… pulsa el botón.";
+    }
+
+    private void ReadListening()
+    {
+        if (!_listening) return;
+        if (!_viewModel.IsConnected)
+        {
+            StopListening();
+            ListenText.Text = "El mando se ha desconectado.";
+            return;
+        }
+        if (_recorder.Read(_viewModel.Controller.PressedButtons, _listenClock.Elapsed)) ListenText.Text = _recorder.ToString();
+        if (_listenClock.Elapsed - _recorder.LastActivity < ListenTimeout) return;
+        StopListening();
+        if (_recorder.IsEmpty) ListenText.Text = "No ha llegado ninguna pulsación. Puede que ese botón aún no tenga nada grabado.";
+    }
+
+    private void StopListening()
+    {
+        _listening = false;
+        ListenButton.Content = "Escuchar el mando";
     }
 
     private void SetCaptureStatus(string text, bool isError)

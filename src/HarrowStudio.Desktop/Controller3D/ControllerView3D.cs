@@ -41,7 +41,6 @@ public sealed partial class ControllerView3D : UserControl
     private ControllerScene? _scene;
     private ControllerRenderer? _renderer;
     private Point _dragStart, _dragLast;
-    private string? _pinned;
     private bool _dragging, _dragMoved, _running, _selectingHere, _loading, _resized = true;
     private int _recoveries;
     private TimeSpan _lastFrame;
@@ -85,7 +84,6 @@ public sealed partial class ControllerView3D : UserControl
 
     public void ShowView(ControllerViewPreset preset)
     {
-        _pinned = null;
         _scene?.ShowView(preset);
         Wake();
         ViewChanged?.Invoke(this, preset);
@@ -210,7 +208,7 @@ public sealed partial class ControllerView3D : UserControl
         }
 
         PlaceCallout(_selectedCallout, SelectedControl);
-        var secondary = _scene.Hovered ?? _pinned;
+        var secondary = _scene.Hovered;
         PlaceCallout(_hoverCallout, secondary == SelectedControl ? null : secondary);
         if (!moving) Stop();
     }
@@ -219,7 +217,7 @@ public sealed partial class ControllerView3D : UserControl
     {
         if (control is null || _scene!.Locate(control) is not { } place) { callout.Hide(); return; }
         callout.Show(new Point(place.Position.X, place.Position.Y), new Size(ActualWidth, ActualHeight), _scene.PixelsPerUnit,
-            control, ControllerScene.Information(control) ?? DescribeControl?.Invoke(control), place.Visibility);
+            control, DescribeControl?.Invoke(control), place.Visibility);
     }
 
     // ---- Interacción -------------------------------------------------------------------------------------------
@@ -259,15 +257,13 @@ public sealed partial class ControllerView3D : UserControl
         ReleasePointerCapture(e.Pointer);
         if (moved) return;
         var control = ControlAt(e.GetCurrentPoint(this).Position);
-        _pinned = null;
-        if (control is not null && ControllerScene.Information(control) is null)
+        if (control is not null)
         {
             _selectingHere = true;
             try { SelectedControl = control; }
             finally { _selectingHere = false; }
             ControlClicked?.Invoke(this, control);
         }
-        else _pinned = control; // Solo informativo: se deja fija su etiqueta.
         Wake();
     }
 

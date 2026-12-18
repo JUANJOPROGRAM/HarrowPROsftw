@@ -8,7 +8,7 @@
     <ApplicationIcon>..\..\assets\harrow-studio.ico</ApplicationIcon>
     <Product>Harrow Studio</Product>
     <AssemblyTitle>Harrow Studio</AssemblyTitle>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <Platforms>x64</Platforms>
     <Platform Condition="'$(Platform)' == '' Or '$(Platform)' == 'AnyCPU'">x64</Platform>
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
