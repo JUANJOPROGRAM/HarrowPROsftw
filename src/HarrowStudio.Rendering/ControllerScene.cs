@@ -1,0 +1,246 @@
+using System.Numerics;
+
+namespace HarrowStudio.Rendering;
+
+public enum ControllerViewPreset { Front, Top, Back }
+
+/// <summary>
+/// Estado animado del mando: giro, recorrido de los botones y resaltados. No depende de la interfaz ni de la
+/// tarjeta gráfica, así que se puede probar por separado.
+/// </summary>
+public sealed class ControllerScene
+{
+    internal const float CameraDistance = 13;
+    private static readonly Rgb SelectedColor = new(231, 60, 78);
+    private static readonly Rgb PressedColor = new(60, 214, 116);
+    private static readonly Rgb HoverColor = new(112, 120, 136);
+
+    private readonly ControllerModel _model;
+    private readonly Dictionary<string, Vector3> _highlights = [];
+    private readonly Dictionary<string, Spring> _travel = [];
+    private readonly Spring _yaw = new(0, 90, 17), _pitch = new(9, 90, 17), _zoom = new(1, 110, 20);
+    private readonly Spring _leftX = new(0, 900, 55), _leftY = new(0, 900, 55), _rightX = new(0, 900, 55), _rightY = new(0, 900, 55);
+    private HashSet<string> _pressed = [];
+
+    private ControllerScene(ControllerModel model)
+    {
+        _model = model;
+        foreach (var control in model.Parts.Select(p => p.Control).OfType<string>().Distinct())
+        {
+            _highlights[control] = Vector3.Zero;
+            _travel[control] = new Spring(0, 1400, 62);
+        }
+    }
+
+    /// <summary>Genera el mando. Tarda cerca de un segundo: conviene llamarlo fuera del hilo de la interfaz.</summary>
+    public static ControllerScene Create() => new(ControllerModel.Create());
+
+    internal ControllerModel Model => _model;
+    public string? Selected { get; set; }
+    public string? Hovered { get; set; }
+
+    /// <summary>Con <c>false</c> todo cambia al instante, para quien ha desactivado las animaciones de Windows.</summary>
+    public bool Animated { get; set; } = true;
+
+    public float Width { get; private set; } = 1;
+    public float Height { get; private set; } = 1;
+    public float PixelsPerUnit { get; private set; } = 100;
+    internal Matrix4x4 Pose { get; private set; } = Matrix4x4.Identity;
+
+    public void Resize(double width, double height) => (Width, Height) = ((float)Math.Max(1, width), (float)Math.Max(1, height));
+
+    /// <summary>Explicación de un control que se puede señalar pero no asignar, o <c>null</c>.</summary>
+    public static string? Information(string control) => ControllerModel.Informative.GetValueOrDefault(control);
+
+    /// <summary>Refleja el mando físico. Devuelve si hay algo nuevo que dibujar.</summary>
+    public bool UpdateState(IReadOnlyCollection<string> pressed, double leftX, double leftY, double rightX, double rightY, double leftTrigger, double rightTrigger)
+    {
+        var changed = !_pressed.SetEquals(pressed);
+        if (changed) _pressed = new HashSet<string>(pressed, StringComparer.OrdinalIgnoreCase);
+
+        changed |= Aim(_leftX, DeadZone(leftX)) | Aim(_leftY, DeadZone(leftY)) | Aim(_rightX, DeadZone(rightX)) | Aim(_rightY, DeadZone(rightY));
+        foreach (var (control, spring) in _travel)
+        {
+            // Los mandos DInput solo dicen si el gatillo está pulsado, no cuánto.
+            var analog = control switch { "LT" => leftTrigger, "RT" => rightTrigger, _ => 0 };
+            changed |= Aim(spring, analog > 0 ? analog : _pressed.Contains(control) ? 1 : 0);
+        }
+        return changed;
+
+        static bool Aim(Spring spring, double target)
+        {
+            if (Math.Abs(spring.Target - target) < .004) return false;
+            spring.Target = target;
+            return true;
+        }
+
+        static double DeadZone(double value) => Math.Abs(value) < .08 ? 0 : value;
+    }
+
+    public void ShowView(ControllerViewPreset preset)
+    {
+        var (yaw, pitch) = preset switch
+        {
+            ControllerViewPreset.Top => (0d, 66d),
+            ControllerViewPreset.Back => (180d, 8d),
+            _ => (0d, 9d)
+        };
+        // Por el camino más corto, aunque se hayan dado varias vueltas.
+        _yaw.Target = yaw + 360 * Math.Round((_yaw.Target - yaw) / 360);
+        _pitch.Target = pitch;
+        _zoom.Target = 1;
+    }
+
+    /// <summary>Coloca el mando girado para que entre en escena con un pequeño movimiento.</summary>
+    public void BeginEntrance() => (_yaw.Value, _zoom.Value) = (-38, .86);
+
+    public void Turn(double yaw, double pitch)
+    {
+        _yaw.Target += yaw;
+        _pitch.Target = Math.Clamp(_pitch.Target + pitch, -75, 85);
+    }
+
+    public void Zoom(double steps) => _zoom.Target = Math.Clamp(_zoom.Target * Math.Pow(1.12, steps), .7, 2.2);
+
+    /// <summary>Vista desde la que se ve un control, o <c>null</c> si ya está a la vista.</summary>
+    public ControllerViewPreset? ViewFor(string control)
+    {
+        if (!_model.Anchors.TryGetValue(control, out var anchor)) return null;
+        if (Vector3.TransformNormal(anchor.Normal, Rotation(_yaw.Target, _pitch.Target)).Z >= .45f) return null;
+        return control is "LT" or "RT" or "LB" or "RB" ? ControllerViewPreset.Top : ControllerViewPreset.Front;
+    }
+
+    /// <summary>Avanza la animación y devuelve si todavía queda movimiento.</summary>
+    public bool Advance(double elapsed)
+    {
+        var moving = false;
+        foreach (var spring in (Spring[])[_yaw, _pitch, _zoom, _leftX, _leftY, _rightX, _rightY, .. _travel.Values]) moving |= spring.Advance(elapsed, Animated);
+
+        var amount = Animated ? 1 - MathF.Exp((float)-elapsed * 22) : 1;
+        foreach (var control in _highlights.Keys)
+        {
+            var target = ColorFor(control)?.Linear() ?? Vector3.Zero;
+            var next = Vector3.Lerp(_highlights[control], target, amount);
+            var done = Vector3.Distance(next, target) < .004f;
+            _highlights[control] = done ? target : next;
+            moving |= !done;
+        }
+
+        PixelsPerUnit = Math.Max(1, Math.Min(Width / 5.15f, Height / 4.1f) * (float)_zoom.Value);
+        Pose = Matrix4x4.CreateTranslation(0, .02f, .25f) * Rotation(_yaw.Value, _pitch.Value);
+        return moving;
+    }
+
+    internal Vector3 HighlightOf(Part part) => part.Control is { } control ? _highlights[control] : Vector3.Zero;
+
+    internal Matrix4x4 WorldOf(Part part) => MotionOf(part) * part.Placement * Pose;
+
+    internal Matrix4x4 ViewProjection
+    {
+        get
+        {
+            const float near = 8, far = 19;
+            var view = Matrix4x4.CreateLookAt(new Vector3(0, 0, CameraDistance), Vector3.Zero, Vector3.UnitY);
+            var scale = near / CameraDistance / PixelsPerUnit;
+            return view * Matrix4x4.CreatePerspective(Width * scale, Height * scale, near, far);
+        }
+    }
+
+    /// <summary>Dónde se ve un control y hasta qué punto mira hacia la cámara (0 oculto, 1 de frente).</summary>
+    public (Vector2 Position, double Visibility)? Locate(string control)
+    {
+        if (!_model.Anchors.TryGetValue(control, out var anchor)) return null;
+        var point = Vector3.Transform(anchor.Point, Pose);
+        var facing = Vector3.TransformNormal(anchor.Normal, Pose).Z;
+        var scale = PixelsPerUnit * CameraDistance / (CameraDistance - point.Z);
+        return (new Vector2(Width / 2 + point.X * scale, Height / 2 - point.Y * scale), Math.Clamp((facing + .25) * 4, 0, 1));
+    }
+
+    /// <summary>Control que hay bajo un punto de la vista, si hay alguno.</summary>
+    public string? ControlAt(double x, double y)
+    {
+        var eye = new Vector3(0, 0, CameraDistance);
+        var ray = new Vector3(((float)x - Width / 2) / PixelsPerUnit, (Height / 2 - (float)y) / PixelsPerUnit, 0) - eye;
+        var nearest = float.PositiveInfinity;
+        string? found = null;
+        foreach (var part in _model.Parts)
+        {
+            if (!Matrix4x4.Invert(WorldOf(part), out var inverse)) continue;
+            var distance = part.Mesh.Hit(Vector3.Transform(eye, inverse), Vector3.TransformNormal(ray, inverse));
+            if (distance >= nearest) continue;
+            nearest = distance;
+            found = part.Control ?? part.Pick;
+        }
+        return found;
+    }
+
+    private Rgb? ColorFor(string control) =>
+        _pressed.Contains(control) ? PressedColor
+        : control == Selected ? SelectedColor
+        : control == Hovered ? HoverColor
+        : null;
+
+    private static Matrix4x4 Rotation(double yaw, double pitch) =>
+        Matrix4x4.CreateRotationY(Radians(yaw)) * Matrix4x4.CreateRotationX(Radians(pitch));
+
+    private Matrix4x4 MotionOf(Part part)
+    {
+        var travel = part.Control is null ? 0 : (float)_travel[part.Control].Value;
+        switch (part.Motion)
+        {
+            case Motion.Press when part.Control is "LB" or "RB":
+                return Matrix4x4.CreateTranslation(new Vector3(0, -.045f, -.03f) * travel);
+            case Motion.Press:
+                return Matrix4x4.CreateTranslation(0, 0, -.05f * travel);
+            case Motion.Trigger:
+                var (point, axis) = _model.TriggerHinges[part.Control!];
+                return Around(axis, 14 * travel, point);
+            case Motion.Stick:
+                var (x, y) = part.Control == "L3" ? (_leftX.Value, _leftY.Value) : (_rightX.Value, _rightY.Value);
+                return Lean(-y, x, 21, -.12f) * Matrix4x4.CreateTranslation(0, 0, -.045f * travel);
+            case Motion.Pad:
+                return Lean(Travel("D-pad ↓") - Travel("D-pad ↑"), Travel("D-pad →") - Travel("D-pad ←"), 6.5f, -.05f);
+            default:
+                return Matrix4x4.Identity;
+        }
+
+        double Travel(string control) => _travel.TryGetValue(control, out var spring) ? spring.Value : 0;
+
+        static Matrix4x4 Lean(double x, double y, float degrees, float pivot)
+        {
+            var axis = new Vector3((float)x, (float)y, 0);
+            return axis.Length() < .001f
+                ? Matrix4x4.Identity
+                : Around(Vector3.Normalize(axis), degrees * Math.Min(1, axis.Length()), new Vector3(0, 0, pivot));
+        }
+
+        static Matrix4x4 Around(Vector3 axis, float degrees, Vector3 point) =>
+            Matrix4x4.CreateTranslation(-point) * Matrix4x4.CreateFromAxisAngle(axis, Radians(degrees)) * Matrix4x4.CreateTranslation(point);
+    }
+
+    private static float Radians(double degrees) => (float)(degrees * Math.PI / 180);
+
+    /// <summary>Muelle amortiguado: da inercia al giro y recorrido a los botones.</summary>
+    private sealed class Spring(double value, double stiffness, double damping)
+    {
+        private double _velocity;
+        public double Value { get; set; } = value;
+        public double Target { get; set; } = value;
+
+        public bool Advance(double elapsed, bool animated)
+        {
+            if (!animated) { Value = Target; _velocity = 0; return false; }
+            const double step = 1 / 240d;
+            for (var left = elapsed; left > 0; left -= step)
+            {
+                var dt = Math.Min(step, left);
+                _velocity += ((Target - Value) * stiffness - _velocity * damping) * dt;
+                Value += _velocity * dt;
+            }
+            if (Math.Abs(Target - Value) > .0015 || Math.Abs(_velocity) > .01) return true;
+            Value = Target;
+            _velocity = 0;
+            return false;
+        }
+    }
+}

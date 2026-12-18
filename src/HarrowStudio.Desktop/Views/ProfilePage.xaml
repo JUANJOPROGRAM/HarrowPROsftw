@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="HarrowStudio.Desktop.Views.ProfilePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:app="using:HarrowStudio.Desktop">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <!-- El contenedor exterior centra la columna: dentro de un ScrollViewer, MaxWidth solo no basta. -->
+    <Grid>
+    <Grid MaxWidth="640" Margin="32,26,32,20" HorizontalAlignment="Stretch">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock Text="Perfil" Style="{StaticResource PageTitleText}"/>
+
+        <TextBox Grid.Row="1" Margin="0,18,0,0" Header="Nombre del perfil" MaxLength="60"
+                 Text="{x:Bind ViewModel.ProfileName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 AutomationProperties.Name="Nombre del perfil"/>
+
+        <!-- Resumen -->
+        <Border Grid.Row="2" Style="{StaticResource HairlineBorder}" Margin="0,22,0,0" BorderThickness="0,1,0,0">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <TextBlock Text="{x:Bind ViewModel.ModifiedSummary, Mode=OneWay}" Style="{StaticResource SectionTitleText}"
+                           Margin="0,14,0,8"/>
+                <ListView Grid.Row="1" SelectionMode="None" MaxHeight="260" ItemsSource="{x:Bind ViewModel.ModifiedControls, Mode=OneTime}"
+                          AutomationProperties.Name="Controles modificados">
+                    <ListView.ItemContainerStyle>
+                        <Style TargetType="ListViewItem" BasedOn="{StaticResource CompactListItem}">
+                            <Setter Property="IsHitTestVisible" Value="False"/>
+                            <Setter Property="IsTabStop" Value="False"/>
+                        </Style>
+                    </ListView.ItemContainerStyle>
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="app:ControlRow">
+                            <Grid Height="36" ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Style="{StaticResource GlyphBadge}" VerticalAlignment="Center">
+                                    <Grid>
+                                        <TextBlock Text="{x:Bind Info.Glyph, Mode=OneTime}" Style="{StaticResource GlyphLabel}"
+                                                   Visibility="{x:Bind app:Fx.VisNot(Info.IsIcon), Mode=OneTime}"/>
+                                        <FontIcon Glyph="{x:Bind Info.Glyph, Mode=OneTime}" FontSize="12" Margin="6,0"
+                                                  Visibility="{x:Bind app:Fx.Vis(Info.IsIcon), Mode=OneTime}"/>
+                                    </Grid>
+                                </Border>
+                                <TextBlock Grid.Column="1" Text="{x:Bind Info.LongName, Mode=OneTime}"
+                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Grid.Column="2" Text="{x:Bind Summary, Mode=OneWay}" FontSize="12"
+                                           Foreground="{StaticResource AppAccentTextBrush}" VerticalAlignment="Center"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+            </Grid>
+        </Border>
+
+        <Button Grid.Row="3" Content="Restablecer todos los controles" HorizontalAlignment="Left" Margin="0,14,0,0"
+                IsEnabled="{x:Bind ViewModel.HasModified, Mode=OneWay}" Click="ResetAll_Click"/>
+
+        <!-- Datos del perfil -->
+        <Border Grid.Row="4" Style="{StaticResource HairlineBorder}" Margin="0,22,0,0" Padding="0,16,0,0"
+                BorderThickness="0,1,0,0">
+            <Grid RowSpacing="14" ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <StackPanel Spacing="2">
+                    <TextBlock Text="Dónde se guarda" Style="{StaticResource CaptionText}"/>
+                    <TextBlock Text="{x:Bind ViewModel.ProfileFolder, Mode=OneTime}" TextWrapping="Wrap"
+                               IsTextSelectionEnabled="True"/>
+                </StackPanel>
+                <Button Grid.Column="1" Content="Abrir carpeta" VerticalAlignment="Center" Click="OpenFolder_Click"/>
+                <!-- Versión y actualizaciones -->
+                <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="Versión" Style="{StaticResource CaptionText}"/>
+                        <TextBlock Text="{x:Bind Updates.CurrentVersionText, Mode=OneTime}" FontWeight="SemiBold"/>
+                        <TextBlock Text="{x:Bind Updates.StatusText, Mode=OneWay}" TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <HyperlinkButton Content="Ver todas las versiones" Padding="0,4,0,0" FontSize="12"
+                                         NavigateUri="https://github.com/JUANJOPROGRAM/HarrowPROsftw/releases"
+                                         AutomationProperties.Name="Ver todas las versiones en GitHub"/>
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="Buscar actualizaciones" VerticalAlignment="Top" Click="CheckUpdates_Click"
+                            IsEnabled="{x:Bind Updates.CanCheck, Mode=OneWay}"
+                            Visibility="{x:Bind app:Fx.VisNot(Updates.HasUpdate), Mode=OneWay}"
+                            AutomationProperties.Name="Buscar actualizaciones"/>
+                    <Button Grid.Column="1" Content="{x:Bind Updates.UpdateActionText, Mode=OneWay}" VerticalAlignment="Top"
+                            Style="{StaticResource AccentButtonStyle}" Click="InstallUpdate_Click"
+                            Visibility="{x:Bind app:Fx.Vis(Updates.HasUpdate), Mode=OneWay}"
+                            AutomationProperties.Name="Instalar la actualización"/>
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+    </Grid>
+    </ScrollViewer>
+</UserControl>

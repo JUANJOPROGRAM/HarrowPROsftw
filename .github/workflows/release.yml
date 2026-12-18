@@ -28,6 +28,20 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - name: Install Inno Setup if missing
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --no-progress -y }
+
+      # Si no coinciden, la app instalada creeria siempre que hay una version nueva.
+      - name: Check that the tag matches the app version
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          $version = ([xml](Get-Content src/HarrowStudio.Desktop/HarrowStudio.Desktop.csproj -Raw)).SelectSingleNode("//Version").InnerText
+          if ($env:RELEASE_TAG -ne "v$version") { throw "Tag $env:RELEASE_TAG does not match app version $version" }
+
       - name: Build self-contained installer
         shell: pwsh
         run: ./scripts/build-installer.ps1

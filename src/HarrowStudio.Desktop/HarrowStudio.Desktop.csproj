@@ -1,22 +1,58 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>HarrowStudio.Desktop</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\..\assets\harrow-studio.ico</ApplicationIcon>
+    <Product>Harrow Studio</Product>
+    <AssemblyTitle>Harrow Studio</AssemblyTitle>
+    <Version>0.2.0</Version>
+    <Platforms>x64</Platforms>
+    <Platform Condition="'$(Platform)' == '' Or '$(Platform)' == 'AnyCPU'">x64</Platform>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <UseWinUI>true</UseWinUI>
+    <WinUISDKReferences>false</WinUISDKReferences>
+    <!-- App sin empaquetar: se ejecuta como un .exe normal, sin instalar MSIX. -->
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- WinUI 3 no admite el recorte (trimming): rompe el enlace de datos XAML. -->
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishReadyToRun Condition="'$(Configuration)' != 'Debug'">true</PublishReadyToRun>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="..\..\assets\harrow-studio.ico" Link="Assets\harrow-studio.ico">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="..\..\assets\harrow-studio.png" Link="Assets\harrow-studio.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Manifest Include="$(ApplicationManifest)" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(DisableMsixProjectCapabilityAddedByProject)'!='true' and '$(EnableMsixTooling)'=='true'">
+    <ProjectCapability Include="Msix" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.2705" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.5.1" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\HarrowStudio.Domain\HarrowStudio.Domain.csproj" />
     <ProjectReference Include="..\HarrowStudio.Application\HarrowStudio.Application.csproj" />
     <ProjectReference Include="..\HarrowStudio.Infrastructure\HarrowStudio.Infrastructure.csproj" />
-    <Resource Include="..\..\assets\harrow-pro-reference.jpg" Link="Assets\harrow-pro-reference.jpg" />
-    <Resource Include="..\..\assets\harrow-pro-660x520-1.png" Link="Assets\harrow-pro-660x520-1.png" />
-    <Resource Include="..\..\assets\harrow-studio.png" Link="Assets\harrow-studio.png" />
+    <ProjectReference Include="..\HarrowStudio.Rendering\HarrowStudio.Rendering.csproj" />
   </ItemGroup>
-
-  <PropertyGroup>
-    <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <UseWPF>true</UseWPF>
-    <Version>0.1.2</Version>
-    <ApplicationIcon>..\..\assets\harrow-studio.ico</ApplicationIcon>
-  </PropertyGroup>
 
 </Project>

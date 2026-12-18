@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ResourceDictionary.ThemeDictionaries>
+        <!-- La app es siempre oscura: "Default" es el único tema que hace falta. -->
+        <ResourceDictionary x:Key="Default">
+            <Color x:Key="SystemAccentColor">#E74756</Color>
+            <Color x:Key="SystemAccentColorLight1">#EE5E6B</Color>
+            <Color x:Key="SystemAccentColorLight2">#F27E88</Color>
+            <Color x:Key="SystemAccentColorLight3">#F6A1A9</Color>
+            <Color x:Key="SystemAccentColorDark1">#C93A48</Color>
+            <Color x:Key="SystemAccentColorDark2">#A52F3B</Color>
+            <Color x:Key="SystemAccentColorDark3">#7C242D</Color>
+            <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#E74756"/>
+            <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#E6E74756"/>
+            <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#CCE74756"/>
+            <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#F27E88"/>
+            <SolidColorBrush x:Key="AccentTextFillColorSecondaryBrush" Color="#F6A1A9"/>
+            <SolidColorBrush x:Key="AccentTextFillColorTertiaryBrush" Color="#EE5E6B"/>
+            <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="#FFFFFF"/>
+            <SolidColorBrush x:Key="TextOnAccentFillColorSecondaryBrush" Color="#B3FFFFFF"/>
+            <!-- Los estilos de WinUI ya tienen resueltos estos pinceles: hay que redefinirlos uno a uno. -->
+            <SolidColorBrush x:Key="AccentButtonBackground" Color="#D63A4A"/>
+            <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#DF4656"/>
+            <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#B93341"/>
+            <SolidColorBrush x:Key="AccentButtonForeground" Color="#FFFFFF"/>
+            <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#FFFFFF"/>
+            <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#D9FFFFFF"/>
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+
+    <!-- ============ Colores propios ============ -->
+    <Color x:Key="AppAccentColor">#E74756</Color>
+    <SolidColorBrush x:Key="AppAccentBrush" Color="#E74756"/>
+    <SolidColorBrush x:Key="AppAccentTextBrush" Color="#F27E88"/>
+    <SolidColorBrush x:Key="PositiveBrush" Color="#79D28D"/>
+    <SolidColorBrush x:Key="OnPositiveBrush" Color="#0B1A10"/>
+
+    <!-- Paneles laterales: dejan ver Mica por debajo. -->
+    <SolidColorBrush x:Key="SidePanelBrush" Color="#66101114"/>
+    <SolidColorBrush x:Key="LineBrush" Color="#1FFFFFFF"/>
+    <SolidColorBrush x:Key="LineStrongBrush" Color="#33FFFFFF"/>
+    <SolidColorBrush x:Key="RaisedBrush" Color="#1FFFFFFF"/>
+    <SolidColorBrush x:Key="FloatingBrush" Color="#D9101114"/>
+    <SolidColorBrush x:Key="WellBrush" Color="#33000000"/>
+
+    <!-- Colores de los botones de la ventana (AppWindow.TitleBar). -->
+    <Color x:Key="CaptionForegroundColor">#F5F5F7</Color>
+    <Color x:Key="CaptionInactiveForegroundColor">#6B6E75</Color>
+    <Color x:Key="CaptionHoverColor">#1FFFFFFF</Color>
+    <Color x:Key="CaptionPressedColor">#33FFFFFF</Color>
+
+    <!-- ============ Textos ============ -->
+    <Style x:Key="HeadingText" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="20"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+
+    <Style x:Key="PageTitleText" TargetType="TextBlock" BasedOn="{StaticResource HeadingText}">
+        <Setter Property="FontSize" Value="24"/>
+    </Style>
+
+    <Style x:Key="SectionTitleText" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+
+    <Style x:Key="CaptionText" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+
+    <Style x:Key="BodySecondaryText" TargetType="TextBlock" BasedOn="{StaticResource CaptionText}">
+        <Setter Property="FontSize" Value="14"/>
+    </Style>
+
+    <Style x:Key="GroupHeaderText" TargetType="TextBlock" BasedOn="{StaticResource CaptionText}">
+        <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+
+    <!-- Insignia con la letra o el icono de un control del mando. -->
+    <Style x:Key="GlyphBadge" TargetType="Border">
+        <Setter Property="MinWidth" Value="30"/>
+        <Setter Property="Height" Value="24"/>
+        <Setter Property="CornerRadius" Value="6"/>
+        <Setter Property="Background" Value="{StaticResource RaisedBrush}"/>
+    </Style>
+
+    <Style x:Key="GlyphLabel" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="HorizontalAlignment" Value="Center"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Margin" Value="6,0"/>
+    </Style>
+
+    <!-- Línea fina de separación. -->
+    <Style x:Key="HairlineBorder" TargetType="Border">
+        <Setter Property="BorderBrush" Value="{StaticResource LineBrush}"/>
+    </Style>
+
+    <!-- Fila de lista compacta (los elementos de la lista de controles y de macros). -->
+    <Style x:Key="CompactListItem" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+        <Setter Property="MinHeight" Value="0"/>
+        <Setter Property="Padding" Value="8,0,8,0"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    </Style>
+</ResourceDictionary>
