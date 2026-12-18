@@ -51,7 +51,7 @@ public sealed class ControllerRenderer : IDisposable
     private ID3D11ShaderResourceView? _resolved, _haloAView, _haloBView;
 
     [StructLayout(LayoutKind.Sequential)] private struct FrameData { public Matrix4x4 View, Light; public Vector4 Eye, Key; }
-    [StructLayout(LayoutKind.Sequential)] private struct ObjectData { public Matrix4x4 World; public Vector4 Albedo, Emissive, Highlight; }
+    [StructLayout(LayoutKind.Sequential)] private struct ObjectData { public Matrix4x4 World; public Vector4 Albedo, Emissive, Highlight, Glass; }
     [StructLayout(LayoutKind.Sequential)] private struct PostData { public Vector4 Step, Shadow; }
 
     public ControllerRenderer(ControllerScene scene)
@@ -256,12 +256,14 @@ public sealed class ControllerRenderer : IDisposable
     {
         foreach (var (part, vertices, indices, surface, glow) in _parts)
         {
+            var light = _scene.LightOf(part);
             Update(_object, new ObjectData
             {
                 World = _scene.WorldOf(part),
                 Albedo = new Vector4(part.Color.Linear(), (float)Math.Clamp(.78 - part.Gloss * .62, .16, .9)),
-                Emissive = new Vector4((part.Emissive?.Linear() ?? Vector3.Zero) * 2.4f, part.Glow is null ? 0 : 2.4f),
-                Highlight = new Vector4(_scene.HighlightOf(part) * .62f, part.Surface is null ? 0 : 1)
+                Emissive = new Vector4((part.Emissive?.Linear() ?? Vector3.Zero) * 2.4f * light, part.Glow is null ? 0 : 2.4f * light),
+                Highlight = new Vector4(_scene.HighlightOf(part) * .62f, part.Surface is null ? 0 : 1),
+                Glass = part.Glass is { } glass ? new Vector4((float)glass.Radius, (float)glass.Bottom, (float)glass.Top, light) : Vector4.Zero
             });
             _context.PSSetShaderResource(0, surface);
             _context.PSSetShaderResource(1, glow);

@@ -158,6 +158,8 @@ public sealed partial class ControllerPage : UserControl
         if (e.ClickedItem is TargetOption option) _viewModel.AssignTarget(option.Source);
     }
 
+    private void SetLight(bool? on) => _viewModel.IsLightOn = on == true;
+
     private void ResetButton_Click(object sender, RoutedEventArgs e) => _viewModel.ResetSelected();
 
     private async void NewMacro_Click(object sender, RoutedEventArgs e) =>
@@ -184,6 +186,7 @@ public sealed partial class ControllerPage : UserControl
             ControllerView.UpdateState(
                 state.PressedButtons, state.LeftX, state.LeftY, state.RightX, state.RightY,
                 state.LeftTrigger, state.RightTrigger);
+            ControllerView.UpdateLight(state.IsConnected, _viewModel.IsLightOn);
             if (state.IsConnected) UpdateMeters(state);
         }
         ReadCapturedButton();

@@ -7,6 +7,7 @@ namespace HarrowStudio.Desktop;
 /// <summary>Funciones sueltas para usar con x:Bind (visibilidad y pinceles según estado).</summary>
 public static class Fx
 {
+    public static bool? Checked(bool value) => value;
     private static SolidColorBrush Make(byte r, byte g, byte b, byte a = 0xFF) =>
         new(Windows.UI.Color.FromArgb(a, r, g, b));
 

@@ -82,6 +82,14 @@ public sealed partial class ControllerView3D : UserControl
         if (_scene?.UpdateState(pressed, leftX, leftY, rightX, rightY, leftTrigger, rightTrigger) == true) Wake();
     }
 
+    /// <summary>Luces del modelo: <paramref name="powered"/> si el mando está conectado y <paramref name="led"/> si la luz está encendida.</summary>
+    public void UpdateLight(bool powered, bool led)
+    {
+        if (_scene is null || (_scene.Powered, _scene.LedOn) == (powered, led)) return;
+        (_scene.Powered, _scene.LedOn) = (powered, led);
+        Wake();
+    }
+
     public void ShowView(ControllerViewPreset preset)
     {
         _scene?.ShowView(preset);

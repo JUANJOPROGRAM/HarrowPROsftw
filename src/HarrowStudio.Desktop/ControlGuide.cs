@@ -61,7 +61,9 @@ public sealed record ControlGuide(string Summary, string Sentence, IReadOnlyList
             "Enciende o apaga la luz del mando.",
             [
                 new("Encender o apagar la luz", ["Pulsa el botón LED, en el centro del mando."],
-                    "El brillo no se puede cambiar desde la app: no hay una forma publicada de controlar la luz desde el PC.")
+                    "El brillo no se puede cambiar desde la app: no hay una forma publicada de controlar la luz desde el PC."),
+                new("Ver la luz igual en el modelo 3D", ["Toca la bombilla, arriba a la derecha del modelo."],
+                    "El mando no avisa al PC cuando pulsas LED, por eso se cambia a mano. La app recuerda cómo la dejaste.")
             ]))
     ];
 

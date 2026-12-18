@@ -27,7 +27,7 @@ public sealed class DemoControllerInput : IControllerInput
 
         return new ControllerState
         {
-            IsConnected = true,
+            IsConnected = Environment.GetEnvironmentVariable("HARROW_DEMO_CONTROLLER") != "off",
             InputMode = "XInput",
             PressedButtons = pressed,
             LeftX = Math.Cos(seconds * 1.3) * 0.8,

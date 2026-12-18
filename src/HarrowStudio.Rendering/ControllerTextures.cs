@@ -11,7 +11,8 @@ internal static class ControllerTextures
 {
     public const double AxisX = 732.5;
     private const float Scale = 2;
-    public static readonly Rgb Led = new(32, 226, 238);
+    public static readonly Rgb Led = new(48, 178, 255);
+    private static readonly Rgb LedCore = new(150, 226, 255);
     private const string Strip = "M 366,548 L 424,446 C 452,398 486,382 540,382 L 925,382 C 979,382 1013,398 1041,446 L 1099,548";
 
     public static Vec2 ToWorld(double x, double y) => new((x - AxisX) / 300, (510 - y) / 300);
@@ -48,14 +49,16 @@ internal static class ControllerTextures
         // Pestaña donde se unen las dos carcasas.
         Seam(p, "M 690,712 L 697,672 L 768,672 L 775,712");
         p.Stroke(Strip, Solid(0x000000), 29);
+        // Difusor gris que se ve con la luz apagada.
+        p.Stroke(Strip, Solid(0x6C7077), 20);
     });
 
-    /// <summary>Luz de la línea LED y de los indicadores, con su halo sobre el plástico.</summary>
+    /// <summary>Luz de la línea LED, con su halo sobre el plástico.</summary>
     public static Drawing FrontGlow { get; } = Canvas(p =>
     {
         for (var width = 78; width > 22; width -= 5) p.Stroke(Strip, Led.With(.016), width);
-        p.Stroke(Strip, Led.With(), 20);
-        for (var i = 0; i < 4; i++) p.Circle(696.5 + i * 24.5, 310, 5, Led.With());
+        p.Stroke(Strip, Led.With(), 21);
+        p.Stroke(Strip, LedCore.With(), 15);
     });
 
     /// <summary>Espalda lisa: placa de la etiqueta, tornillos y el hueco de los botones MR y ML.</summary>
@@ -90,7 +93,7 @@ internal static class ControllerTextures
             for (var i = 3; i > 0; i--) p.Stroke(path, color.With(.07), thickness + i * 4, round: true);
             p.Stroke(path, color.With(), thickness, round: true);
             if (filled) p.Fill(path, color.With());
-            if (ring) p.Circle(50, 50, 45, color.With(), 2.6);
+            if (ring) p.Circle(50, 50, 45, color.With(), 4);
         }));
 
     private static void Base(Painter p) => p.Gradient(-200, -60, 1700, 1160, Solid(0x35373C), Solid(0x27292D));

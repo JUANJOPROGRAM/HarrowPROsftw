@@ -134,6 +134,31 @@ public sealed class MainViewModel : Observable
     public bool IsConnected => _controller.IsConnected;
     public bool IsDisconnected => !_controller.IsConnected;
     public string ConnectionLabel => _controller.IsConnected ? $"Conectado · {_controller.InputMode}" : "Sin conectar";
+
+    private static readonly string LightFile = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HarrowStudio", "light.txt");
+    private bool _isLightOn = Demo.IsEnabled || !File.Exists(LightFile) || ReadLight();
+
+    /// <summary>Si el modelo 3D se ve con la luz encendida. El mando no avisa al pulsar LED, así que lo indica el usuario.</summary>
+    public bool IsLightOn
+    {
+        get => _isLightOn;
+        set
+        {
+            if (_isLightOn == value) return;
+            _isLightOn = value;
+            Raise();
+            if (Demo.IsEnabled) return;
+            try { File.WriteAllText(LightFile, value ? "on" : "off"); }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { ErrorLog.Write("Luz", exception); }
+        }
+    }
+
+    private static bool ReadLight()
+    {
+        try { return File.ReadAllText(LightFile).Trim() != "off"; }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return true; }
+    }
     public string PressedSummary => _controller.PressedButtons.Count == 0
         ? "Sin pulsar"
         : string.Join(" · ", _controller.PressedButtons.OrderBy(ButtonOrder));

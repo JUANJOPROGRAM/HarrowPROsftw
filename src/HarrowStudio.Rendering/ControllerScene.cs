@@ -21,6 +21,7 @@ public sealed class ControllerScene
     private readonly Spring _yaw = new(0, 90, 17), _pitch = new(9, 90, 17), _zoom = new(1, 110, 20);
     private readonly Spring _leftX = new(0, 900, 55), _leftY = new(0, 900, 55), _rightX = new(0, 900, 55), _rightY = new(0, 900, 55);
     private HashSet<string> _pressed = [];
+    private float _power = 1, _led = 1;
 
     private ControllerScene(ControllerModel model)
     {
@@ -38,6 +39,12 @@ public sealed class ControllerScene
     internal ControllerModel Model => _model;
     public string? Selected { get; set; }
     public string? Hovered { get; set; }
+
+    /// <summary>Si el mando está encendido: ilumina el logotipo y los cuatro indicadores.</summary>
+    public bool Powered { get; set; } = true;
+
+    /// <summary>Estado del botón LED: línea central, aro del stick y A, B, X, Y.</summary>
+    public bool LedOn { get; set; } = true;
 
     /// <summary>Con <c>false</c> todo cambia al instante, para quien ha desactivado las animaciones de Windows.</summary>
     public bool Animated { get; set; } = true;
@@ -128,10 +135,24 @@ public sealed class ControllerScene
             moving |= !done;
         }
 
+        moving |= Fade(ref _power, Powered) | Fade(ref _led, Powered && LedOn);
+
         PixelsPerUnit = Math.Max(1, Math.Min(Width / 5.15f, Height / 4.1f) * (float)_zoom.Value);
         Pose = Matrix4x4.CreateTranslation(0, .02f, .25f) * Rotation(_yaw.Value, _pitch.Value);
         return moving;
+
+        bool Fade(ref float value, bool on)
+        {
+            var target = on ? 1f : 0f;
+            if (value == target) return false;
+            value = float.Lerp(value, target, Animated ? 1 - MathF.Exp((float)-elapsed * 9) : 1);
+            if (Math.Abs(value - target) < .004f) value = target;
+            return true;
+        }
     }
+
+    /// <summary>Cuánta luz da una pieza ahora, de 0 a 1.</summary>
+    internal float LightOf(Part part) => part.Lamp == Lamp.Power ? _power : _led;
 
     internal Vector3 HighlightOf(Part part) => part.Control is { } control ? _highlights[control] : Vector3.Zero;
 

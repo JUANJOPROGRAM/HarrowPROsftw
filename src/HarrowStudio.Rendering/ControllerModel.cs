@@ -4,13 +4,20 @@ namespace HarrowStudio.Rendering;
 
 internal enum Motion { None, Press, Stick, Trigger, Pad }
 
+/// <summary>Qué enciende una pieza: el botón LED o el propio mando.</summary>
+internal enum Lamp { Led, Power }
+
+/// <summary>Interior de un botón transparente, en coordenadas de la pieza: el grabado está en <paramref name="Bottom"/>.</summary>
+internal sealed record Glass(double Radius, double Bottom, double Top);
+
 /// <summary>
 /// Una pieza del mando. <paramref name="Control"/> es el nombre del botón asignable, si lo es.
 /// <paramref name="Pick"/> es el control que se elige al pulsar una pieza fija, como el aro de un stick.
 /// </summary>
 internal sealed record Part(
     Mesh Mesh, Matrix4x4 Placement, Rgb Color, double Gloss = .25, string? Control = null, Motion Motion = Motion.None,
-    Drawing? Surface = null, Drawing? Glow = null, Rgb? Emissive = null, string? Pick = null);
+    Drawing? Surface = null, Drawing? Glow = null, Rgb? Emissive = null, string? Pick = null,
+    Glass? Glass = null, Lamp Lamp = Lamp.Led);
 
 /// <summary>Geometría completa del mando, generada por código y congelada para poder crearla en otro hilo.</summary>
 internal sealed class ControllerModel
@@ -42,10 +49,10 @@ internal sealed class ControllerModel
         AddStick("L3", leftStick, lit: true);
         AddStick("R3", rightStick, lit: false);
         AddPad();
-        AddFace("A", 1125, 414, "M 27,72 L 50,28 L 73,72 M 36,72 L 50,46", new Rgb(98, 230, 92));
-        AddFace("B", 1216, 321, "M 36,74 L 36,27 L 58,27 C 72,27 72,49 58,49 L 48,49 M 58,49 C 76,49 76,74 58,74 L 36,74", new Rgb(255, 84, 104));
-        AddFace("X", 1032, 321, "M 29,28 L 71,73 M 71,28 L 29,73", new Rgb(66, 200, 255));
-        AddFace("Y", 1124, 228, "M 29,27 L 50,51 L 71,27 M 50,51 L 50,75", new Rgb(250, 222, 70));
+        AddFace("A", 1125, 414, "M 27,72 L 50,28 L 73,72 M 36,72 L 50,46", new Rgb(38, 232, 84));
+        AddFace("B", 1216, 321, "M 36,74 L 36,27 L 58,27 C 72,27 72,49 58,49 L 48,49 M 58,49 C 76,49 76,74 58,74 L 36,74", new Rgb(255, 44, 52));
+        AddFace("X", 1032, 321, "M 29,28 L 71,73 M 71,28 L 29,73", new Rgb(44, 112, 255));
+        AddFace("Y", 1124, 228, "M 29,27 L 50,51 L 71,27 M 50,51 L 50,75", new Rgb(255, 158, 28));
         AddPill("Back", 616, 310);
         AddPill("Start", 850, 309);
         AddFixedButtons();
@@ -84,14 +91,32 @@ internal sealed class ControllerModel
     private void Anchor(string control, Matrix4x4 placement, Vec3 local) =>
         _anchors[control] = (Vector3.Transform(local, placement), Vector3.TransformNormal(Vector3.UnitZ, placement));
 
+    /// <summary>Botón de plástico transparente, alto y abombado, con la letra grabada en el fondo.</summary>
     private void AddFace(string control, double x, double y, string glyph, Rgb color)
     {
         var place = Place(x, y);
         _parts.Add(new Part(MeshTools.Lathe([new(.182, -.06), new(.182, .012), new(.174, .02), new(.163, .012), new(.163, -.06)], 48), place, Dark, .5));
-        _parts.Add(new Part(
-            MeshTools.Lathe([new(.157, -.10), new(.157, .048), new(.150, .066), new(.137, .078), new(.10, .087), new(.05, .091), new(0, .092)], 48, .157),
-            place, new Rgb(24, 25, 28), .85, control, Motion.Press, Glow: ControllerTextures.Glyph(glyph, color, 7, ring: true)));
-        Anchor(control, place, new Vec3(0, 0, .09));
+        _parts.Add(new Part(Dome(.157, .098, .034), place, color, 1, control, Motion.Press,
+            Glow: ControllerTextures.Glyph(glyph, color, 7, ring: true), Glass: new Glass(.157, -.035, .128)));
+        Anchor(control, place, new Vec3(0, 0, .13));
+    }
+
+    /// <summary>Cilindro con el canto redondeado y la cara superior abombada.</summary>
+    private static Mesh Dome(double radius, double height, double rise)
+    {
+        List<Vec2> profile = [new(radius, -.10), new(radius, height - .022)];
+        for (var i = 1; i <= 4; i++)
+        {
+            var angle = Math.PI / 2 * i / 5;
+            profile.Add(new Vec2(radius - .022 * (1 - Math.Cos(angle)), height - .022 + .022 * Math.Sin(angle)));
+        }
+        var edge = radius - .022;
+        for (var i = 0; i <= 10; i++)
+        {
+            var r = edge * (1 - i / 10d);
+            profile.Add(new Vec2(r, height + rise * (1 - r * r / (edge * edge))));
+        }
+        return MeshTools.Lathe(profile, 72, radius);
     }
 
     private void AddPill(string control, double x, double y)
@@ -105,10 +130,13 @@ internal sealed class ControllerModel
     /// <summary>Logotipo y botones que gestiona el propio mando (LED, TURBO y CLEAR): se eligen para ver su guía.</summary>
     private void AddFixedButtons()
     {
-        _parts.Add(new Part(
-            MeshTools.Lathe([new(.19, -.05), new(.19, .022), new(.182, .032), new(.168, .032), new(.162, .022), new(.10, .030), new(0, .032)], 64, .19),
-            Place(733, 179), Dark, .7,
-            Glow: ControllerTextures.Glyph("M 24,44 L 46,34 L 76,30 L 58,44 L 70,46 L 54,55 L 60,62 L 44,62 L 34,74 L 36,58 L 24,58 Z", ControllerTextures.Led, 2, filled: true)));
+        var home = Place(733, 179);
+        _parts.Add(new Part(MeshTools.Lathe([new(.196, -.05), new(.196, .018), new(.190, .028), new(.178, .028), new(.172, .018), new(.172, -.05)], 64), home, Dark, .8));
+        _parts.Add(new Part(Dome(.170, .030, .024), home, ControllerTextures.Led, 1, Lamp: Lamp.Power, Glass: new Glass(.170, -.030, .052),
+            Glow: ControllerTextures.Glyph("M 24,44 L 46,34 L 76,30 L 58,44 L 70,46 L 54,55 L 60,62 L 44,62 L 34,74 L 36,58 L 24,58 Z", ControllerTextures.Led, 2, ring: true, filled: true)));
+        for (var i = 0; i < 4; i++)
+            _parts.Add(new Part(MeshTools.Lathe([new(.0175, -.02), new(.0175, .002), new(0, .004)], 20), Place(696.5 + i * 24.5, 310), new Rgb(70, 73, 79), .4,
+                Emissive: ControllerTextures.Led, Lamp: Lamp.Power));
         var led = Place(735, 451);
         _parts.Add(new Part(MeshTools.Lathe([new(.085, -.05), new(.085, .035), new(.07, .05), new(0, .055)], 40), led, Plastic, Control: "LED", Motion: Motion.Press));
         Anchor("LED", led, new Vec3(0, 0, .055));
@@ -130,7 +158,7 @@ internal sealed class ControllerModel
         _parts.Add(new Part(MeshTools.Lathe(
             [new(.43, -.10), new(.42, .0), new(.40, .035), new(.37, .05), new(.335, .045), new(.31, .01), new(.29, -.14), new(0, -.14)], 72), place, Dark, .6, Pick: control));
         if (lit)
-            _parts.Add(new Part(MeshTools.Lathe([new(.365, .045), new(.360, .062), new(.335, .060), new(.318, .035)], 72), place, new Rgb(0, 0, 0), 0, Emissive: ControllerTextures.Led, Pick: control));
+            _parts.Add(new Part(MeshTools.Lathe([new(.365, .045), new(.360, .062), new(.335, .060), new(.318, .035)], 72), place, new Rgb(74, 77, 83), .3, Emissive: ControllerTextures.Led, Pick: control));
 
         // Cúpula con vástago, borde moleteado y superficie cóncava.
         _parts.Add(new Part(MeshTools.Lathe(

@@ -14,6 +14,7 @@ cbuffer Object : register(b1)
     float4 Albedo;    // rgb lineal, a = rugosidad
     float4 Emissive;  // rgb lineal, a = intensidad de la textura de luz
     float4 Highlight; // rgb lineal, a = 1 si hay textura de superficie
+    float4 Glass;     // boton transparente: x = radio (0 = opaco), y = fondo, z = techo, w = luz (0 apagada, 1 encendida)
 };
 
 cbuffer Post : register(b2)
@@ -98,6 +99,49 @@ float3 Light(float3 n, float3 v, float3 l, float3 color, float3 albedo, float ro
     return (albedo / 3.14159 + d * g * f) * color * nl;
 }
 
+// Lo que se ve dentro de un boton transparente: el rayo se dobla al entrar, rebota en la pared y llega al grabado del fondo.
+float3 Inside(float3 world, float3 n, float3 v, float3 tint)
+{
+    float3x3 turn = (float3x3)World;
+    float radius = Glass.x;
+    float3 p = mul(turn, world - World[3].xyz);
+    float3 d = mul(turn, refract(-v, n, 1 / 1.5));
+    float outside = length(p.xy) / (radius * .995);
+    if (outside > 1) p.xy /= outside;
+
+    float lod = max(0, log2(length(fwidth(world)) * 512 / (2 * radius)) - .5);
+    float strength = 1;
+    float3 color = 0;
+    [loop] for (int i = 0; i < 5; i++)
+    {
+        float a = max(dot(d.xy, d.xy), 1e-6), b = dot(p.xy, d.xy), c = dot(p.xy, p.xy) - radius * radius;
+        float wall = (sqrt(max(b * b - a * c, 0)) - b) / a;
+        float bottom = d.z < -1e-4 ? (Glass.y - p.z) / d.z : 1e6;
+        float top = d.z > 1e-4 ? (Glass.z - p.z) / d.z : 1e6;
+        if (bottom <= min(wall, top))
+        {
+            p += d * max(bottom, 0);
+            float2 uv = float2(.5, .5) + p.xy * float2(1, -1) / (2 * radius);
+            float4 mark = GlowMap.SampleLevel(Smooth, uv, lod);
+            float engraved = smoothstep(.35, .85, mark.a);
+            color += strength * (pow(abs(mark.rgb), 1.6) * Emissive.a + engraved * (length(p.xy) > radius * .8 ? .3 : 1) * (1 - Glass.w) * float3(.23, .235, .25) + tint * .035 * Glass.w + .004);
+            break;
+        }
+        p += d * max(min(wall, top), 0);
+        if (wall < top)
+        {
+            // La pared reparte el color de la luz, mas cerca del fondo.
+            float depth = saturate((Glass.z - p.z) / (Glass.z - Glass.y));
+            color += strength * (tint * Glass.w * (.05 + .38 * depth * depth) + .006);
+            d.xy = reflect(d.xy, p.xy / radius);
+            p.xy *= .999;
+            strength *= .72;
+        }
+        else { d.z = -d.z; strength *= .6; }
+    }
+    return color;
+}
+
 float4 ScenePS(Varying input, bool front : SV_IsFrontFace) : SV_Target
 {
     float3 n = normalize(input.normal);
@@ -123,6 +167,13 @@ float4 ScenePS(Varying input, bool front : SV_IsFrontFace) : SV_Target
     // Sin esto, los cantos muy curvos parpadean al girar.
     roughness = saturate(max(roughness, sqrt(dot(change, change)) * .35));
 
+    float3 inside = 0;
+    if (Glass.x > 0)
+    {
+        inside = Inside(input.world, n, v, albedo);
+        albedo = 0;
+    }
+
     float shadow = ShadowAt(input.world, normalize(input.normal));
     float3 color = Light(n, v, Key.xyz, float3(1, .98, .95) * 3.9 * shadow, albedo, roughness);
     color += Light(n, v, normalize(float3(.9, .15, .55)), float3(.62, .66, .78) * 1.1, albedo, roughness);
@@ -136,7 +187,7 @@ float4 ScenePS(Varying input, bool front : SV_IsFrontFace) : SV_Target
     float reflectance = .04 * (-1.04 * a + c.z) + 1.04 * a + c.w;
     color += Studio(reflect(-v, n), roughness) * reflectance * lerp(.55, 1, shadow);
 
-    color += pow(abs(glow.rgb), 1.6) * Emissive.a + Emissive.rgb;
+    color += Glass.x > 0 ? inside : pow(abs(glow.rgb), 1.6) * Emissive.a + Emissive.rgb;
     float rim = (1 - nv) * (1 - nv);
     color += Highlight.rgb * (.30 + .55 * saturate(n.y * .5 + .6) + .9 * rim);
     return float4(front ? color : float3(.002, .002, .003), 1);
