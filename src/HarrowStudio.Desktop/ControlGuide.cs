@@ -21,6 +21,9 @@ public sealed record ControlGuide(string Summary, string Sentence, IReadOnlyList
 {
     public const string Group = "Traseros y funciones";
 
+    /// <summary>La fila de la prueba de vibración: no es un botón, pero va en la lista con ellos.</summary>
+    public const string Vibration = "Vibración";
+
     private static readonly GuideSection KeyboardMode = new(
         "Usar el mando como teclado y ratón",
         ["Conecta el mando por cable.", "Mantén TURBO y CLEAR a la vez durante 3 segundos."],
@@ -64,7 +67,9 @@ public sealed record ControlGuide(string Summary, string Sentence, IReadOnlyList
                     "El brillo no se puede cambiar desde la app: no hay una forma publicada de controlar la luz desde el PC."),
                 new("Ver la luz igual en el modelo 3D", ["Toca la bombilla, arriba a la derecha del modelo."],
                     "El mando no avisa al PC cuando pulsas LED, por eso se cambia a mano. La app recuerda cómo la dejaste.")
-            ]))
+            ])),
+        (new(Vibration, Vibration, Vibration, Vibration, Group, "\uE877", true, Vibration), new ControlGuide(
+            "", "Prueba los dos motores. No cambia el nivel guardado en el mando ni los juegos.", []))
     ];
 
     private static ControlGuide Back(string name) => new(

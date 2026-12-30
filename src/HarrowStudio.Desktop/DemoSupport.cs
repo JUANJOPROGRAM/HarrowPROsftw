@@ -11,12 +11,14 @@ public static class Demo
 }
 
 /// <summary>Mando simulado: botones y sticks que varían con el tiempo.</summary>
-public sealed class DemoControllerInput : IControllerInput
+public sealed class DemoControllerInput : IControllerInput, IControllerVibration
 {
     private static readonly string[] Cycle =
         ["A", "B", "X", "Y", "LB", "RB", "L3", "R3", "Back", "Start", "D-pad ↑", "D-pad →", "D-pad ↓", "D-pad ←"];
 
     private readonly long _start = Environment.TickCount64;
+
+    public bool SetMotors(double left, double right) => true;
 
     public ControllerState Read()
     {

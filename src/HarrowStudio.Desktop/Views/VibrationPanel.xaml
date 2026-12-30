@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="HarrowStudio.Desktop.Views.VibrationPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,20,0">
+        <StackPanel Spacing="20">
+            <StackPanel Spacing="8">
+                <Grid>
+                    <TextBlock Text="Motor izquierdo" FontSize="14" FontWeight="SemiBold"/>
+                    <TextBlock Text="{x:Bind Model.LeftText, Mode=OneWay}" FontSize="13" HorizontalAlignment="Right"
+                               Foreground="{StaticResource AppAccentTextBrush}"/>
+                </Grid>
+                <Slider Minimum="0" Maximum="100" StepFrequency="1" SmallChange="1" LargeChange="10"
+                        Value="{x:Bind Model.Left, Mode=TwoWay}" IsThumbToolTipEnabled="False" Margin="0,-6,0,-6"
+                        AutomationProperties.Name="Intensidad del motor izquierdo"/>
+                <TextBlock Text="Grave y fuerte" Style="{StaticResource CaptionText}"/>
+                <Grid Margin="0,8,0,0">
+                    <TextBlock Text="Motor derecho" FontSize="14" FontWeight="SemiBold"/>
+                    <TextBlock Text="{x:Bind Model.RightText, Mode=OneWay}" FontSize="13" HorizontalAlignment="Right"
+                               Foreground="{StaticResource AppAccentTextBrush}"/>
+                </Grid>
+                <Slider Minimum="0" Maximum="100" StepFrequency="1" SmallChange="1" LargeChange="10"
+                        Value="{x:Bind Model.Right, Mode=TwoWay}" IsThumbToolTipEnabled="False" Margin="0,-6,0,-6"
+                        AutomationProperties.Name="Intensidad del motor derecho"/>
+                <TextBlock Text="Rápido y suave" Style="{StaticResource CaptionText}"/>
+            </StackPanel>
+
+            <StackPanel Spacing="10">
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.45*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Button Content="Probar vibración" HorizontalAlignment="Stretch" Click="Test_Click"
+                            Style="{StaticResource AccentButtonStyle}"
+                            IsEnabled="{x:Bind Model.CanTest, Mode=OneWay}"/>
+                    <Button Grid.Column="1" Content="Detener" HorizontalAlignment="Stretch" Click="Stop_Click"
+                            IsEnabled="{x:Bind Model.IsRunning, Mode=OneWay}"/>
+                </Grid>
+                <TextBlock Text="{x:Bind Model.Status, Mode=OneWay}" Style="{StaticResource BodySecondaryText}"
+                           FontSize="13" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            </StackPanel>
+
+            <Border Style="{StaticResource HairlineBorder}" BorderThickness="0,1,0,0" Padding="0,16,0,0">
+                <StackPanel Spacing="4">
+                    <Grid>
+                        <TextBlock Text="Vista translúcida" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <ToggleSwitch IsOn="{x:Bind Model.IsTranslucent, Mode=TwoWay}" OnContent="" OffContent=""
+                                      MinWidth="0" HorizontalAlignment="Right" Margin="0,0,-8,0"
+                                      AutomationProperties.Name="Vista translúcida"/>
+                    </Grid>
+                    <TextBlock Style="{StaticResource CaptionText}" TextWrapping="Wrap"
+                               Text="Deja ver los motores dentro de las empuñaduras. Su posición es ilustrativa: en el mando real puede ser otra."/>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource HairlineBorder}" BorderThickness="0,1,0,0" Padding="0,16,0,0">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Cambiar el nivel guardado en el mando" FontSize="14" FontWeight="SemiBold"
+                               TextWrapping="Wrap"/>
+                    <Grid ColumnSpacing="8" RowSpacing="6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="16"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="1." FontSize="13" Foreground="{StaticResource AppAccentTextBrush}"/>
+                        <TextBlock Grid.Column="1" Text="Mantén pulsado TURBO." FontSize="13" TextWrapping="Wrap"/>
+                        <TextBlock Grid.Row="1" Text="2." FontSize="13" Foreground="{StaticResource AppAccentTextBrush}"/>
+                        <TextBlock Grid.Row="1" Grid.Column="1" FontSize="13" TextWrapping="Wrap"
+                                   Text="Mueve el stick derecho hacia arriba para subirlo o hacia abajo para bajarlo."/>
+                    </Grid>
+                    <TextBlock Style="{StaticResource CaptionText}" TextWrapping="Wrap"
+                               Text="Hay cuatro niveles: ninguna, débil, media y fuerte. Si la prueba no se nota, puede que esté en «ninguna»."/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

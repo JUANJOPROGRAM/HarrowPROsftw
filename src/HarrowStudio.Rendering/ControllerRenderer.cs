@@ -13,6 +13,8 @@ using FillMode = Vortice.Direct3D11.FillMode;
 using InputElementDescription = Vortice.Direct3D11.InputElementDescription;
 using Filter = Vortice.Direct3D11.Filter;
 using FeatureLevel = Vortice.Direct3D.FeatureLevel;
+using Blend = Vortice.Direct3D11.Blend;
+using BlendDescription = Vortice.Direct3D11.BlendDescription;
 
 namespace HarrowStudio.Rendering;
 
@@ -35,12 +37,13 @@ public sealed class ControllerRenderer : IDisposable
     private readonly ID3D11Device _device;
     private readonly ID3D11DeviceContext _context;
     private readonly ID3D11VertexShader _sceneVertex, _shadowVertex, _screenVertex;
-    private readonly ID3D11PixelShader _scenePixel, _bright, _blur, _finish;
+    private readonly ID3D11PixelShader _scenePixel, _shellSolid, _shellDepth, _shellClear, _bright, _blur, _finish;
     private readonly ID3D11InputLayout _layout;
     private readonly ID3D11Buffer _frame, _object, _post;
     private readonly ID3D11SamplerState _smooth, _clamp, _compare;
-    private readonly ID3D11RasterizerState _solid, _biased;
-    private readonly ID3D11DepthStencilState _depthOn, _depthOff;
+    private readonly ID3D11RasterizerState _solid, _biased, _inside, _outside;
+    private readonly ID3D11DepthStencilState _depthOn, _depthOff, _depthRead;
+    private readonly ID3D11BlendState _blend;
     private readonly ID3D11DepthStencilView _shadowDepth;
     private readonly ID3D11ShaderResourceView _shadowView;
 
@@ -50,8 +53,8 @@ public sealed class ControllerRenderer : IDisposable
     private ID3D11DepthStencilView? _depth;
     private ID3D11ShaderResourceView? _resolved, _haloAView, _haloBView;
 
-    [StructLayout(LayoutKind.Sequential)] private struct FrameData { public Matrix4x4 View, Light; public Vector4 Eye, Key; }
-    [StructLayout(LayoutKind.Sequential)] private struct ObjectData { public Matrix4x4 World; public Vector4 Albedo, Emissive, Highlight, Glass; }
+    [StructLayout(LayoutKind.Sequential)] private struct FrameData { public Matrix4x4 View, Light; public Vector4 Eye, Key, Side, ShakeLeft, ShakeRight; }
+    [StructLayout(LayoutKind.Sequential)] private struct ObjectData { public Matrix4x4 World; public Vector4 Albedo, Emissive, Highlight, Glass, Extra; }
     [StructLayout(LayoutKind.Sequential)] private struct PostData { public Vector4 Step, Shadow; }
 
     public ControllerRenderer(ControllerScene scene)
@@ -73,6 +76,9 @@ public sealed class ControllerRenderer : IDisposable
             _shadowVertex = Own(_device.CreateVertexShader(Compile(source, "ShadowVS", "vs_5_0").Span));
             _screenVertex = Own(_device.CreateVertexShader(Compile(source, "ScreenVS", "vs_5_0").Span));
             _scenePixel = Own(_device.CreatePixelShader(Compile(source, "ScenePS", "ps_5_0").Span));
+            _shellSolid = Own(_device.CreatePixelShader(Compile(source, "ShellSolidPS", "ps_5_0").Span));
+            _shellDepth = Own(_device.CreatePixelShader(Compile(source, "ShellDepthPS", "ps_5_0").Span));
+            _shellClear = Own(_device.CreatePixelShader(Compile(source, "ShellClearPS", "ps_5_0").Span));
             _bright = Own(_device.CreatePixelShader(Compile(source, "BrightPS", "ps_5_0").Span));
             _blur = Own(_device.CreatePixelShader(Compile(source, "BlurPS", "ps_5_0").Span));
             _finish = Own(_device.CreatePixelShader(Compile(source, "FinishPS", "ps_5_0").Span));
@@ -93,12 +99,22 @@ public sealed class ControllerRenderer : IDisposable
             {
                 FrontCounterClockwise = true, MultisampleEnable = true, DepthClipEnable = true
             }));
+            _inside = Own(_device.CreateRasterizerState(new RasterizerDescription(CullMode.Front, FillMode.Solid)
+            {
+                FrontCounterClockwise = true, MultisampleEnable = true, DepthClipEnable = true
+            }));
+            _outside = Own(_device.CreateRasterizerState(new RasterizerDescription(CullMode.Back, FillMode.Solid)
+            {
+                FrontCounterClockwise = true, MultisampleEnable = true, DepthClipEnable = true
+            }));
             _biased = Own(_device.CreateRasterizerState(new RasterizerDescription(CullMode.None, FillMode.Solid)
             {
                 DepthBias = 400, SlopeScaledDepthBias = 2.5f, DepthClipEnable = true
             }));
             _depthOn = Own(_device.CreateDepthStencilState(DepthStencilDescription.Default));
             _depthOff = Own(_device.CreateDepthStencilState(DepthStencilDescription.None));
+            _depthRead = Own(_device.CreateDepthStencilState(new DepthStencilDescription(true, DepthWriteMask.Zero, ComparisonFunction.LessEqual)));
+            _blend = Own(_device.CreateBlendState(new BlendDescription(Blend.One, Blend.InverseSourceAlpha)));
 
             var shadow = Own(_device.CreateTexture2D(new Texture2DDescription(Format.R32_Typeless, ShadowSize, ShadowSize, 1, 1, BindFlags.DepthStencil | BindFlags.ShaderResource)));
             _shadowDepth = Own(_device.CreateDepthStencilView(shadow, new DepthStencilViewDescription(shadow, DepthStencilViewDimension.Texture2D, Format.D32_Float)));
@@ -202,7 +218,8 @@ public sealed class ControllerRenderer : IDisposable
         var light = Matrix4x4.CreateLookAt(Key * 8, Vector3.Zero, Vector3.UnitY) * Matrix4x4.CreateOrthographic(6.4f, 6.4f, 4, 12);
         Update(_frame, new FrameData
         {
-            View = _scene.ViewProjection, Light = light, Eye = new Vector4(0, 0, ControllerScene.CameraDistance, 1), Key = new Vector4(Key, 0)
+            View = _scene.ViewProjection, Light = light, Eye = new Vector4(0, 0, ControllerScene.CameraDistance, 1), Key = new Vector4(Key, 0),
+            Side = _scene.SideAxis, ShakeLeft = new Vector4(_scene.ShakeLeft, _scene.Clearness), ShakeRight = new Vector4(_scene.ShakeRight, 0)
         });
 
         _context.ClearState();
@@ -224,7 +241,7 @@ public sealed class ControllerRenderer : IDisposable
         _context.RSSetState(_biased);
         _context.RSSetViewport(0, 0, ShadowSize, ShadowSize);
         _context.VSSetShader(_shadowVertex);
-        DrawParts();
+        DrawParts(part => part.Motion != Motion.Motor);
 
         // 2. Mando.
         _context.ClearRenderTargetView(_color!, new Color4(0, 0, 0, 0));
@@ -235,7 +252,8 @@ public sealed class ControllerRenderer : IDisposable
         _context.VSSetShader(_sceneVertex);
         _context.PSSetShader(_scenePixel);
         _context.PSSetShaderResource(2, _shadowView);
-        DrawParts();
+        if (_scene.Clearness <= 0) DrawParts(part => part.Motion != Motion.Motor);
+        else DrawTranslucent();
         _context.ResolveSubresource(_resolvedTexture!, 0, _colorTexture, 0, Hdr);
 
         // 3. Halo de las luces y revelado final.
@@ -252,10 +270,41 @@ public sealed class ControllerRenderer : IDisposable
         Pass(_finish, _output!, _resolved!, _haloAView, width, height, Vector4.Zero);
     }
 
-    private void DrawParts()
+    /// <summary>
+    /// Empuñaduras translúcidas. Lo opaco va primero; después, las caras interiores de la carcasa y por último la
+    /// superficie exterior más cercana. Así el resultado no depende del orden de los triángulos al girar.
+    /// </summary>
+    private void DrawTranslucent()
+    {
+        DrawParts(part => !part.Shell);
+        _context.PSSetShader(_shellSolid);
+        DrawParts(part => part.Shell);
+
+        _context.OMSetBlendState(_blend);
+        _context.OMSetDepthStencilState(_depthRead);
+        _context.RSSetState(_inside);
+        _context.PSSetShader(_shellClear);
+        DrawParts(part => part.Shell);
+
+        _context.RSSetState(_outside);
+        _context.OMSetRenderTargets((ID3D11RenderTargetView)null!, _depth);
+        _context.OMSetDepthStencilState(_depthOn);
+        _context.PSSetShader(_shellDepth);
+        DrawParts(part => part.Shell);
+
+        _context.OMSetRenderTargets(_color!, _depth);
+        _context.OMSetDepthStencilState(_depthRead);
+        _context.PSSetShader(_shellClear);
+        DrawParts(part => part.Shell);
+        _context.OMSetBlendState(null);
+        _context.RSSetState(_solid);
+    }
+
+    private void DrawParts(Func<Part, bool> include)
     {
         foreach (var (part, vertices, indices, surface, glow) in _parts)
         {
+            if (!include(part)) continue;
             var light = _scene.LightOf(part);
             Update(_object, new ObjectData
             {
@@ -263,7 +312,8 @@ public sealed class ControllerRenderer : IDisposable
                 Albedo = new Vector4(part.Color.Linear(), (float)Math.Clamp(.78 - part.Gloss * .62, .16, .9)),
                 Emissive = new Vector4((part.Emissive?.Linear() ?? Vector3.Zero) * 2.4f * light, part.Glow is null ? 0 : 2.4f * light),
                 Highlight = new Vector4(_scene.HighlightOf(part) * .62f, part.Surface is null ? 0 : 1),
-                Glass = part.Glass is { } glass ? new Vector4((float)glass.Radius, (float)glass.Bottom, (float)glass.Top, light) : Vector4.Zero
+                Glass = part.Glass is { } glass ? new Vector4((float)glass.Radius, (float)glass.Bottom, (float)glass.Top, light) : Vector4.Zero,
+                Extra = new Vector4(part.Motion == Motion.Motor ? 1 : 0, part.Metal ? 1 : 0, 0, 0)
             });
             _context.PSSetShaderResource(0, surface);
             _context.PSSetShaderResource(1, glow);

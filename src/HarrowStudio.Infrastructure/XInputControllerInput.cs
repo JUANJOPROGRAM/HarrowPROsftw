@@ -4,7 +4,7 @@ using HarrowStudio.Domain;
 
 namespace HarrowStudio.Infrastructure;
 
-public sealed class XInputControllerInput : IControllerInput
+public sealed class XInputControllerInput : IControllerInput, IControllerVibration
 {
     private const uint ErrorSuccess = 0;
     private const uint JoyReturnAll = 0x000000FF;
@@ -17,6 +17,9 @@ public sealed class XInputControllerInput : IControllerInput
     [DllImport(XInputDll, EntryPoint = "XInputGetState", ExactSpelling = true)]
     private static extern uint XInputGetState(uint userIndex, out XInputState state);
 
+    [DllImport(XInputDll, EntryPoint = "XInputSetState", ExactSpelling = true)]
+    private static extern uint XInputSetState(uint userIndex, ref MotorSpeeds speeds);
+
     [DllImport("winmm.dll", EntryPoint = "joyGetNumDevs", ExactSpelling = true)]
     private static extern uint JoyGetNumDevs();
 
@@ -25,6 +28,8 @@ public sealed class XInputControllerInput : IControllerInput
 
     [StructLayout(LayoutKind.Sequential)]
     private struct XInputState { public uint PacketNumber; public Gamepad Gamepad; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MotorSpeeds { public ushort Left; public ushort Right; }
     [StructLayout(LayoutKind.Sequential)]
     private struct Gamepad
     {
@@ -55,6 +60,49 @@ public sealed class XInputControllerInput : IControllerInput
         public uint Reserved2;
     }
 
+    // La lectura va en el hilo de la interfaz y la parada automática en otro.
+    private readonly Lock _gate = new();
+    private uint? _slot;
+    private uint? _vibrating;
+
+    public bool SetMotors(double left, double right)
+    {
+        lock (_gate)
+        {
+            var stopping = left <= 0 && right <= 0;
+            if (_vibrating is { } previous && (stopping || previous != _slot))
+            {
+                Send(previous, 0, 0);
+                _vibrating = null;
+            }
+            if (stopping) return _slot is not null;
+            if (_slot is not { } slot || !Send(slot, left, right)) return false;
+            _vibrating = slot;
+            return true;
+        }
+    }
+
+    private static bool Send(uint slot, double left, double right)
+    {
+        var speeds = new MotorSpeeds { Left = Speed(left), Right = Speed(right) };
+        try { return XInputSetState(slot, ref speeds) == ErrorSuccess; }
+        catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException) { return false; }
+
+        static ushort Speed(double value) => (ushort)Math.Round(Math.Clamp(value, 0, 1) * ushort.MaxValue);
+    }
+
+    /// <summary>Recuerda qué mando se lee. Si pasa a ser otro, el anterior deja de vibrar.</summary>
+    private void Follow(uint? slot)
+    {
+        lock (_gate)
+        {
+            _slot = slot;
+            if (_vibrating is not { } previous || previous == slot) return;
+            Send(previous, 0, 0);
+            _vibrating = null;
+        }
+    }
+
     public ControllerState Read()
     {
         try
@@ -62,6 +110,7 @@ public sealed class XInputControllerInput : IControllerInput
             for (uint slot = 0; slot < 4; slot++)
             {
                 if (XInputGetState(slot, out var state) != ErrorSuccess) continue;
+                Follow(slot);
                 var g = state.Gamepad;
                 var buttons = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 Add(0x1000, "A"); Add(0x2000, "B"); Add(0x4000, "X"); Add(0x8000, "Y");
@@ -86,6 +135,7 @@ public sealed class XInputControllerInput : IControllerInput
         catch (DllNotFoundException) { }
         catch (EntryPointNotFoundException) { }
 
+        Follow(null);
         return ReadDirectInput();
     }
 

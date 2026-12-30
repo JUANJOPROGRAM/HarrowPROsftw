@@ -6,6 +6,9 @@ cbuffer Frame : register(b0)
     row_major float4x4 LightProjection;
     float4 Eye;
     float4 Key; // direccion hacia la luz principal
+    float4 Side;       // xyz = eje horizontal del mando, w = desplazamiento: da la posicion a lo ancho
+    float4 ShakeLeft;  // xyz = temblor del lado izquierdo, w = transparencia de las empunaduras
+    float4 ShakeRight;
 };
 
 cbuffer Object : register(b1)
@@ -15,6 +18,7 @@ cbuffer Object : register(b1)
     float4 Emissive;  // rgb lineal, a = intensidad de la textura de luz
     float4 Highlight; // rgb lineal, a = 1 si hay textura de superficie
     float4 Glass;     // boton transparente: x = radio (0 = opaco), y = fondo, z = techo, w = luz (0 apagada, 1 encendida)
+    float4 Extra;     // x = 1 si la pieza va dentro de la carcasa, y = 1 si es de metal
 };
 
 cbuffer Post : register(b2)
@@ -30,14 +34,18 @@ SamplerState Smooth : register(s0);
 SamplerComparisonState Compare : register(s1);
 
 struct Input { float3 position : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD; };
-struct Varying { float4 clip : SV_Position; float3 world : WORLD; float3 normal : NORMAL; float2 uv : TEXCOORD; };
+struct Varying { float4 clip : SV_Position; float3 world : WORLD; float3 normal : NORMAL; float2 uv : TEXCOORD; float3 model : MODEL; };
 
 Varying SceneVS(Input input)
 {
     Varying o;
     float4 world = mul(float4(input.position, 1), World);
     o.world = world.xyz;
-    o.clip = mul(world, ViewProjection);
+    // La vibracion solo mueve lo que se ve: luces, sombras y seleccion siguen con el mando quieto.
+    float side = smoothstep(-1.1, 1.1, dot(world.xyz, Side.xyz) + Side.w);
+    float3 shake = lerp(ShakeLeft.xyz, ShakeRight.xyz, side);
+    o.clip = mul(float4(world.xyz + shake, 1), ViewProjection);
+    o.model = input.position;
     o.normal = mul(input.normal, (float3x3)World);
     o.uv = input.uv;
     return o;
@@ -142,7 +150,7 @@ float3 Inside(float3 world, float3 n, float3 v, float3 tint)
     return color;
 }
 
-float4 ScenePS(Varying input, bool front : SV_IsFrontFace) : SV_Target
+float3 Shade(Varying input, bool front)
 {
     float3 n = normalize(input.normal);
     float3 v = normalize(Eye.xyz - input.world);
@@ -174,7 +182,7 @@ float4 ScenePS(Varying input, bool front : SV_IsFrontFace) : SV_Target
         albedo = 0;
     }
 
-    float shadow = ShadowAt(input.world, normalize(input.normal));
+    float shadow = Extra.x > 0 ? .42 * smoothstep(-.6, .7, input.normal.y) + .06 : ShadowAt(input.world, normalize(input.normal));
     float3 color = Light(n, v, Key.xyz, float3(1, .98, .95) * 3.9 * shadow, albedo, roughness);
     color += Light(n, v, normalize(float3(.9, .15, .55)), float3(.62, .66, .78) * 1.1, albedo, roughness);
     color += Light(n, v, normalize(float3(-.5, -.5, .8)), float3(.6, .65, .8) * .40, albedo, roughness);
@@ -187,10 +195,58 @@ float4 ScenePS(Varying input, bool front : SV_IsFrontFace) : SV_Target
     float reflectance = .04 * (-1.04 * a + c.z) + 1.04 * a + c.w;
     color += Studio(reflect(-v, n), roughness) * reflectance * lerp(.55, 1, shadow);
 
+    if (Extra.y > 0)
+    {
+        // Metal: apenas tiene color propio, refleja el estudio tenido de su tono.
+        float3 mirror = reflect(-v, n);
+        float3 band = lerp(.10, .62, smoothstep(-.35, .55, mirror.z)) * lerp(.55, 1, saturate(mirror.y * .5 + .5));
+        band *= .55 + .5 * smoothstep(.9, .1, abs(mirror.x)) + 1.1 * smoothstep(.22, .05, abs(mirror.x + .42)) + .5 * smoothstep(.12, .02, abs(mirror.x - .55));
+        color = color * .30 + albedo * (Studio(mirror, roughness) * 1.1 + band);
+    }
+
     color += Glass.x > 0 ? inside : pow(abs(glow.rgb), 1.6) * Emissive.a + Emissive.rgb;
     float rim = (1 - nv) * (1 - nv);
     color += Highlight.rgb * (.30 + .55 * saturate(n.y * .5 + .6) + .9 * rim);
-    return float4(front ? color : float3(.002, .002, .003), 1);
+    return front ? color : float3(.002, .002, .003);
+}
+
+float4 ScenePS(Varying input, bool front : SV_IsFrontFace) : SV_Target { return float4(Shade(input, front), 1); }
+
+// Zona de goma de las empunaduras (0 fuera, 1 dentro). Sigue la costura dibujada en ControllerTextures.
+float Grip(float3 model)
+{
+    float2 p = float2(732.5 - abs(model.x) * 300, 510 - model.y * 300);
+    float upper = (p.y - 20 - (p.x + 200) * .933) * .731;
+    float inner = (366 - (p.y - 548) * .295 - p.x) * .959;
+    return smoothstep(4, 16, min(upper, inner));
+}
+
+// Carcasa translucida: primero su parte opaca y despues las empunaduras, mezcladas con lo que hay detras.
+float4 ShellSolidPS(Varying input, bool front : SV_IsFrontFace) : SV_Target
+{
+    if (Grip(input.model) > 0) discard;
+    return float4(Shade(input, front), 1);
+}
+
+void ShellDepthPS(Varying input)
+{
+    if (Grip(input.model) <= 0) discard;
+}
+
+float4 ShellClearPS(Varying input, bool front : SV_IsFrontFace) : SV_Target
+{
+    float grip = Grip(input.model);
+    if (grip <= 0) discard;
+    float nv = saturate(abs(dot(normalize(input.normal), normalize(Eye.xyz - input.world))));
+    float rim = pow(1 - nv, 2.2);
+    float alpha = front ? lerp(.34, .80, rim) : .38;
+    // Plastico ahumado: un velo claro y el canto iluminado, como un vaso oscuro.
+    float3 veil = float3(.050, .062, .080) + float3(.30, .38, .48) * rim;
+    float amount = grip * ShakeLeft.w;
+    float3 shaded = Shade(input, front);
+    float3 color = lerp(shaded, front ? shaded * .75 + veil : veil * .9, amount);
+    alpha = lerp(1, alpha, amount);
+    return float4(color * alpha, alpha);
 }
 
 struct Screen { float4 clip : SV_Position; float2 uv : TEXCOORD; };

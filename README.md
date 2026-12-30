@@ -15,6 +15,8 @@ The UI uses C# and WinUI 3 (Windows App SDK, unpackaged) on .NET 10. The 3D cont
 
 The back buttons (ML, MR) and TURBO, CLEAR, and LED are handled by the controller itself, so Windows cannot reassign them. Selecting one shows the steps from the G808 Pro manual, and "Escuchar el mando" lists the presses a recorded macro or turbo actually sends. LED brightness cannot be changed from the PC: the controller exposes a vendor channel, but its commands are undocumented. The controller does not report the LED button either, so the bulb button above the 3D model sets whether it is shown lit; with no controller connected, the model is dark.
 
+"Vibración", in the control list and as a button above the 3D model, runs a one-second test of both motors through `XInputSetState` on the controller being read. The timer in `VibrationTest` stops them without relying on the window, and they also stop on selecting another control, switching tabs, disconnecting, or closing the app. DInput mode has no motor control. The 3D model shakes along with the test, and "Vista translúcida" shows the motors inside the grips; their position is illustrative. The test never changes the vibration level stored in the controller. With `HARROW_DEMO=1` only the model vibrates, and `HARROW_DEMO_CONTROLLER=off` simulates having no controller.
+
 Set the environment variable `HARROW_DEMO=1` to try the app with a simulated controller and without touching the saved profile. Add `HARROW_DEMO_UPDATE=available` (or `error`, `badhash`) to preview the update flow without installing anything.
 
 ## Releases and updates

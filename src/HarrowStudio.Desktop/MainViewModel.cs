@@ -20,6 +20,7 @@ public sealed class MainViewModel : Observable
     private ControllerProfile _profile = ControllerProfile.CreateDefault();
     private ControllerState _controller = new();
     private ControlRow? _selectedControl;
+    private ControlRow? _beforeVibration;
     private MacroItem? _selectedMacro;
     private string _editorMode = Assignment.Button;
     private string _profileName = DefaultProfileName;
@@ -89,11 +90,20 @@ public sealed class MainViewModel : Observable
         }
     }
 
+    /// <summary>El botón flotante: elige «Vibración» o vuelve a lo que había antes.</summary>
+    public void SetVibrationSelected(bool? on)
+    {
+        if ((on == true) == IsVibration) return;
+        if (on == true) SelectedSource = ControlGuide.Vibration;
+        else SelectedControl = _beforeVibration ?? ControlGroups[0][0];
+    }
+
     public string EditorMode => _editorMode;
 
     public ControlGuide? Guide => _selectedControl?.Guide;
-    public bool IsGuide => Guide is not null;
-    public bool IsAssignable => !IsGuide;
+    public bool IsVibration => _selectedControl?.Source == ControlGuide.Vibration;
+    public bool IsGuide => Guide is not null && !IsVibration;
+    public bool IsAssignable => !IsGuide && !IsVibration;
 
     public bool ShowTargets => _editorMode is Assignment.Button or Assignment.Turbo;
     public bool ShowMacroPicker => _editorMode == Assignment.Macro;
@@ -135,9 +145,7 @@ public sealed class MainViewModel : Observable
     public bool IsDisconnected => !_controller.IsConnected;
     public string ConnectionLabel => _controller.IsConnected ? $"Conectado · {_controller.InputMode}" : "Sin conectar";
 
-    private static readonly string LightFile = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HarrowStudio", "light.txt");
-    private bool _isLightOn = Demo.IsEnabled || !File.Exists(LightFile) || ReadLight();
+    private bool _isLightOn = Preferences.Read("light", true);
 
     /// <summary>Si el modelo 3D se ve con la luz encendida. El mando no avisa al pulsar LED, así que lo indica el usuario.</summary>
     public bool IsLightOn
@@ -148,16 +156,8 @@ public sealed class MainViewModel : Observable
             if (_isLightOn == value) return;
             _isLightOn = value;
             Raise();
-            if (Demo.IsEnabled) return;
-            try { File.WriteAllText(LightFile, value ? "on" : "off"); }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { ErrorLog.Write("Luz", exception); }
+            Preferences.Write("light", value);
         }
-    }
-
-    private static bool ReadLight()
-    {
-        try { return File.ReadAllText(LightFile).Trim() != "off"; }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return true; }
     }
     public string PressedSummary => _controller.PressedButtons.Count == 0
         ? "Sin pulsar"
@@ -279,6 +279,7 @@ public sealed class MainViewModel : Observable
 
     private void SelectInternal(ControlRow row)
     {
+        _beforeVibration = row.Source == ControlGuide.Vibration ? _selectedControl : null;
         _selectedControl = row;
         _editorMode = row.Binding.Action;
         Raise(nameof(SelectedControl));
@@ -286,6 +287,7 @@ public sealed class MainViewModel : Observable
         Raise(nameof(Guide));
         Raise(nameof(IsGuide));
         Raise(nameof(IsAssignable));
+        Raise(nameof(IsVibration));
         NotifyEditor();
     }
 

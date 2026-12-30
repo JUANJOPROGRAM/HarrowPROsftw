@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace HarrowStudio.Rendering;
 
-internal enum Motion { None, Press, Stick, Trigger, Pad }
+internal enum Motion { None, Press, Stick, Trigger, Pad, Motor }
 
 /// <summary>Qué enciende una pieza: el botón LED o el propio mando.</summary>
 internal enum Lamp { Led, Power }
@@ -13,11 +13,13 @@ internal sealed record Glass(double Radius, double Bottom, double Top);
 /// <summary>
 /// Una pieza del mando. <paramref name="Control"/> es el nombre del botón asignable, si lo es.
 /// <paramref name="Pick"/> es el control que se elige al pulsar una pieza fija, como el aro de un stick.
+/// <paramref name="Side"/> dice a qué motor pertenece un peso giratorio: -1 el izquierdo y 1 el derecho.
 /// </summary>
 internal sealed record Part(
     Mesh Mesh, Matrix4x4 Placement, Rgb Color, double Gloss = .25, string? Control = null, Motion Motion = Motion.None,
     Drawing? Surface = null, Drawing? Glow = null, Rgb? Emissive = null, string? Pick = null,
-    Glass? Glass = null, Lamp Lamp = Lamp.Led);
+    Glass? Glass = null, Lamp Lamp = Lamp.Led,
+    bool Shell = false, int Side = 0, bool Metal = false);
 
 /// <summary>Geometría completa del mando, generada por código y congelada para poder crearla en otro hilo.</summary>
 internal sealed class ControllerModel
@@ -43,8 +45,8 @@ internal sealed class ControllerModel
         _body = new BodyShape([(leftStick.X, leftStick.Y, .30, .13), (rightStick.X, rightStick.Y, .30, .13)]);
 
         var (front, back) = _body.Build();
-        _parts.Add(new Part(front, Matrix4x4.Identity, new Rgb(255, 255, 255), .30, Surface: ControllerTextures.Front, Glow: ControllerTextures.FrontGlow));
-        _parts.Add(new Part(back, Matrix4x4.Identity, new Rgb(255, 255, 255), .42, Surface: ControllerTextures.Back));
+        _parts.Add(new Part(front, Matrix4x4.Identity, new Rgb(255, 255, 255), .30, Surface: ControllerTextures.Front, Glow: ControllerTextures.FrontGlow, Shell: true));
+        _parts.Add(new Part(back, Matrix4x4.Identity, new Rgb(255, 255, 255), .42, Surface: ControllerTextures.Back, Shell: true));
 
         AddStick("L3", leftStick, lit: true);
         AddStick("R3", rightStick, lit: false);
@@ -62,6 +64,8 @@ internal sealed class ControllerModel
             AddBackButton(side);
         }
         AddPorts();
+        AddMotor(-1, .262, -.20);
+        AddMotor(1, .185, -.30);
     }
 
     public IReadOnlyList<Part> Parts => _parts;
@@ -242,6 +246,52 @@ internal sealed class ControllerModel
             [new(.170, -.08), new(.170, .018), new(.164, .030), new(.152, .034), new(.11, .028), new(.05, .024), new(0, .023)], 96, .170),
             place, new Rgb(255, 255, 255), .5, name, Surface: ControllerTextures.BackLabel(side > 0 ? "MR" : "ML")));
         Anchor(name, place, new Vec3(0, 0, .03));
+    }
+
+    /// <summary>
+    /// Motor de vibración a lo largo de la empuñadura, como en los mandos abiertos: el eje mira hacia la punta y lleva
+    /// un único peso de medio disco; los cables salen por arriba. El izquierdo es el grande.
+    /// La posición es ilustrativa: no está medida en el mando real.
+    /// </summary>
+    private void AddMotor(int side, double radius, double top)
+    {
+        double half = radius * .98, weight = radius * .62;
+        Vec3 Inside(double x, double y) => new(x * side, y, (_body.FrontZ(x, y) + _body.BackZ(x, y)) / 2);
+        var start = Inside(1.75, top);
+        var down = (Inside(1.83, top - 1) - start).Normalized();
+        // Z local va del motor a la punta de la empuñadura; el peso gira en el plano XY.
+        var place = Frame(start + down * half, down, new Vec3(0, 0, 1));
+        void Add(Mesh mesh, Rgb color, double gloss, bool metal = true, int spin = 0) =>
+            _parts.Add(new Part(mesh, place, color, gloss, Motion: Motion.Motor, Side: spin, Metal: metal));
+
+        var steel = new Rgb(186, 190, 197);
+        Add(MeshTools.Lathe(
+            [new(radius, -half), new(radius, half - .035), new(radius - .012, half - .012), new(radius - .035, half), new(radius * .42, half), new(radius * .40, half + .022), new(.045, half + .022), new(.045, half + .015), new(0, half + .015)], 64), steel, .72);
+        Add(MeshTools.Lathe([new(0, -half - .03), new(radius - .03, -half - .03), new(radius - .012, -half - .018), new(radius - .012, -half + .01), new(0, -half + .01)], 64), new Rgb(17, 18, 20), .5, metal: false);
+
+        var gap = radius * .52;
+        Add(MeshTools.Lathe([new(.030, half), new(.030, half + gap + weight + .035), new(.022, half + gap + weight + .045), new(0, half + gap + weight + .045)], 20), steel, .85);
+
+        // Medio disco grueso, formado por láminas apiladas y con un cubo alrededor del eje.
+        var outline = new List<Vec2>();
+        for (var i = 0; i <= 28; i++)
+        {
+            var (sin, cos) = Math.SinCos(Math.PI * (i / 28d - .5));
+            outline.Add(new Vec2(cos * radius * .98 - .045, sin * radius * .98));
+        }
+        const int plates = 3;
+        for (var i = 0; i < plates; i++)
+            Add(MeshTools.Slab(outline, half + gap + weight * (i + .5) / plates, weight / plates - .008, .008), new Rgb(200, 158, 84), .62, spin: side);
+        Add(MeshTools.Lathe([new(0, half + gap - .012), new(.068, half + gap - .012), new(.068, half + gap + weight + .012), new(0, half + gap + weight + .012)], 24), new Rgb(200, 158, 84), .62, spin: side);
+
+        // Cables hacia el centro del mando, por debajo de la carcasa opaca.
+        foreach (var (offset, color) in new[] { (-.035, new Rgb(186, 26, 28)), (.035, new Rgb(14, 14, 16)) })
+        {
+            var origin = start - down * .02 + new Vec3(offset, 0, 0);
+            _parts.Add(new Part(MeshTools.Tube(
+                [origin, origin + new Vec3(-.01 * side, .10, .02), origin + new Vec3(-.12 * side, .20, .05), Inside(1.42, top + .17) + new Vec3(0, offset, .06), Inside(1.10, top + .02) + new Vec3(0, offset, .06)], .021),
+                Matrix4x4.Identity, color, .55, Motion: Motion.Motor));
+        }
     }
 
     /// <summary>Puerto USB-C y botón pequeño del canto superior.</summary>

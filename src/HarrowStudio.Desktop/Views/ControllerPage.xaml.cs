@@ -12,6 +12,7 @@ public sealed partial class ControllerPage : UserControl
     private const double CompactListWidth = 1080;
 
     private MainViewModel _viewModel = null!;
+    private VibrationModel _vibration = null!;
     private bool _syncingList;
     private bool _syncingMode;
     private bool _syncingView;
@@ -32,9 +33,12 @@ public sealed partial class ControllerPage : UserControl
 
     public MainViewModel ViewModel => _viewModel;
 
-    public void Initialize(MainViewModel viewModel)
+    public void Initialize(MainViewModel viewModel, VibrationModel vibration)
     {
         _viewModel = viewModel;
+        _vibration = vibration;
+        _vibration.PropertyChanged += (_, _) => UpdateSimulation();
+        VibrationPanel.Initialize(vibration);
         _viewModel.PropertyChanged += ViewModel_PropertyChanged;
         _viewModel.StateRead += (_, _) => OnStateRead();
         _viewModel.AssignmentsChanged += (_, _) => ControllerView.RefreshLabels();
@@ -92,11 +96,20 @@ public sealed partial class ControllerPage : UserControl
                 StopListening();
                 GuideScroll.ChangeView(null, 0, null, disableAnimation: true);
                 ListenText.Text = _viewModel.Guide?.TestHint ?? string.Empty;
+                UpdateSimulation();
                 break;
             case nameof(MainViewModel.EditorMode):
                 SyncModeSelector();
                 break;
         }
+    }
+
+    /// <summary>El modelo solo se ve translúcido y vibra con «Vibración» elegida.</summary>
+    private void UpdateSimulation()
+    {
+        ControllerView.IsTranslucent = _vibration.IsTranslucent && _viewModel.IsVibration;
+        ControllerView.SetVibration(
+            _vibration.IsRunning ? _vibration.Left / 100 : 0, _vibration.IsRunning ? _vibration.Right / 100 : 0);
     }
 
     private void ControlsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -159,6 +172,8 @@ public sealed partial class ControllerPage : UserControl
     }
 
     private void SetLight(bool? on) => _viewModel.IsLightOn = on == true;
+
+    private void SetVibrationSelected(bool? on) => _viewModel.SetVibrationSelected(on);
 
     private void ResetButton_Click(object sender, RoutedEventArgs e) => _viewModel.ResetSelected();
 

@@ -22,6 +22,8 @@ public sealed class ControllerScene
     private readonly Spring _leftX = new(0, 900, 55), _leftY = new(0, 900, 55), _rightX = new(0, 900, 55), _rightY = new(0, 900, 55);
     private HashSet<string> _pressed = [];
     private float _power = 1, _led = 1;
+    private float _clear;
+    private readonly Motor _leftMotor = new(3.5, 5, .034f), _rightMotor = new(6, 9, .015f);
 
     private ControllerScene(ControllerModel model)
     {
@@ -34,7 +36,10 @@ public sealed class ControllerScene
     }
 
     /// <summary>Genera el mando. Tarda cerca de un segundo: conviene llamarlo fuera del hilo de la interfaz.</summary>
-    public static ControllerScene Create() => new(ControllerModel.Create());
+    public static ControllerScene Create() => new(SharedModel.Value);
+
+    /// <summary>La geometría no cambia nunca: todas las vistas usan la misma.</summary>
+    private static readonly Lazy<ControllerModel> SharedModel = new(ControllerModel.Create);
 
     internal ControllerModel Model => _model;
     public string? Selected { get; set; }
@@ -45,6 +50,28 @@ public sealed class ControllerScene
 
     /// <summary>Estado del botón LED: línea central, aro del stick y A, B, X, Y.</summary>
     public bool LedOn { get; set; } = true;
+
+    /// <summary>Muestra las empuñaduras translúcidas, con los motores dentro.</summary>
+    public bool Translucent { get; set; }
+
+    /// <summary>
+    /// Simula la vibración, de 0 a 1 por motor. Es solo visual: no toca el giro, el zoom ni dónde se pulsa cada botón.
+    /// </summary>
+    public void SetVibration(double left, double right) => (_leftMotor.Target, _rightMotor.Target) = (Math.Clamp(left, 0, 1), Math.Clamp(right, 0, 1));
+
+    internal float Clearness => _clear;
+    internal Vector3 ShakeLeft => Vector3.TransformNormal(_leftMotor.Offset, Pose);
+    internal Vector3 ShakeRight => Vector3.TransformNormal(_rightMotor.Offset, Pose);
+
+    /// <summary>Para saber a qué lado del mando queda un punto ya girado.</summary>
+    internal Vector4 SideAxis
+    {
+        get
+        {
+            var axis = new Vector3(Pose.M11, Pose.M12, Pose.M13);
+            return new Vector4(axis, -Vector3.Dot(axis, Pose.Translation));
+        }
+    }
 
     /// <summary>Con <c>false</c> todo cambia al instante, para quien ha desactivado las animaciones de Windows.</summary>
     public bool Animated { get; set; } = true;
@@ -135,7 +162,8 @@ public sealed class ControllerScene
             moving |= !done;
         }
 
-        moving |= Fade(ref _power, Powered) | Fade(ref _led, Powered && LedOn);
+        moving |= Fade(ref _power, Powered) | Fade(ref _led, Powered && LedOn) | Fade(ref _clear, Translucent);
+        moving |= _leftMotor.Advance(elapsed) | _rightMotor.Advance(elapsed);
 
         PixelsPerUnit = Math.Max(1, Math.Min(Width / 5.15f, Height / 4.1f) * (float)_zoom.Value);
         Pose = Matrix4x4.CreateTranslation(0, .02f, .25f) * Rotation(_yaw.Value, _pitch.Value);
@@ -154,7 +182,11 @@ public sealed class ControllerScene
     /// <summary>Cuánta luz da una pieza ahora, de 0 a 1.</summary>
     internal float LightOf(Part part) => part.Lamp == Lamp.Power ? _power : _led;
 
-    internal Vector3 HighlightOf(Part part) => part.Control is { } control ? _highlights[control] : Vector3.Zero;
+    internal Vector3 HighlightOf(Part part) => part.Control is { } control ? _highlights[control]
+        : part.Motion == Motion.Motor && part.Side != 0 ? SelectedColor.Linear() * MotorOf(part).Level * .12f
+        : Vector3.Zero;
+
+    private Motor MotorOf(Part part) => part.Side < 0 ? _leftMotor : _rightMotor;
 
     internal Matrix4x4 WorldOf(Part part) => MotionOf(part) * part.Placement * Pose;
 
@@ -188,6 +220,7 @@ public sealed class ControllerScene
         string? found = null;
         foreach (var part in _model.Parts)
         {
+            if (part.Motion == Motion.Motor) continue;
             if (!Matrix4x4.Invert(WorldOf(part), out var inverse)) continue;
             var distance = part.Mesh.Hit(Vector3.Transform(eye, inverse), Vector3.TransformNormal(ray, inverse));
             if (distance >= nearest) continue;
@@ -223,6 +256,8 @@ public sealed class ControllerScene
                 return Lean(-y, x, 21, -.12f) * Matrix4x4.CreateTranslation(0, 0, -.045f * travel);
             case Motion.Pad:
                 return Lean(Travel("D-pad ↓") - Travel("D-pad ↑"), Travel("D-pad →") - Travel("D-pad ←"), 6.5f, -.05f);
+            case Motion.Motor when part.Side != 0:
+                return Matrix4x4.CreateRotationZ(MotorOf(part).Angle);
             default:
                 return Matrix4x4.Identity;
         }
@@ -242,6 +277,28 @@ public sealed class ControllerScene
     }
 
     private static float Radians(double degrees) => (float)(degrees * Math.PI / 180);
+
+    /// <summary>
+    /// Motor con peso excéntrico: el lado del mando se desplaza hacia donde apunta el peso. Gira mucho más despacio que
+    /// uno real, que a la vista sería un borrón.
+    /// </summary>
+    private sealed class Motor(double slow, double extra, float reach)
+    {
+        private double _turns;
+        public double Target { get; set; }
+        public float Level { get; private set; }
+        public float Angle => (float)(_turns * Math.Tau);
+        public Vector3 Offset => new Vector3(MathF.Cos(Angle), .4f * MathF.Sin(Angle), MathF.Sin(Angle)) * reach * Level;
+
+        public bool Advance(double elapsed)
+        {
+            if (Level == 0 && Target == 0) return false;
+            Level = float.Lerp(Level, (float)Target, 1 - MathF.Exp((float)-elapsed * 22));
+            if (Target == 0 && Level < .01f) Level = 0;
+            _turns = (_turns + (slow + extra * Level) * Math.Min(1, Level * 8) * elapsed) % 1;
+            return true;
+        }
+    }
 
     /// <summary>Muelle amortiguado: da inercia al giro y recorrido a los botones.</summary>
     private sealed class Spring(double value, double stiffness, double damping)

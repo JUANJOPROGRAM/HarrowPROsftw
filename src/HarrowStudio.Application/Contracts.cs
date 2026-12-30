@@ -13,6 +13,13 @@ public interface IControllerInput
     ControllerState Read();
 }
 
+/// <summary>Motores de vibración del mismo mando que se está leyendo.</summary>
+public interface IControllerVibration
+{
+    /// <summary>Fija la fuerza de cada motor, de 0 a 1. Devuelve <c>false</c> si el mando no la acepta (sin conectar o en modo DInput).</summary>
+    bool SetMotors(double left, double right);
+}
+
 /// <summary>Versión publicada: fecha, tamaño del instalador y huella SHA-256 (hexadecimal; puede faltar).</summary>
 public sealed record AppRelease(
     Version Version, string TagName, Uri PageUri, Uri InstallerUri, string ReleaseNotes,

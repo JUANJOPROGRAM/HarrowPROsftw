@@ -43,6 +43,8 @@ public sealed partial class ControllerView3D : UserControl
     private Point _dragStart, _dragLast;
     private bool _dragging, _dragMoved, _running, _selectingHere, _loading, _resized = true;
     private int _recoveries;
+    private bool _translucent;
+    private (double Left, double Right) _vibration;
     private TimeSpan _lastFrame;
 
     public ControllerView3D()
@@ -90,6 +92,24 @@ public sealed partial class ControllerView3D : UserControl
         Wake();
     }
 
+    /// <summary>Empuñaduras translúcidas, con los motores a la vista.</summary>
+    public bool IsTranslucent { get => _translucent; set { _translucent = value; ApplySimulation(); } }
+
+    /// <summary>Hace vibrar el modelo, de 0 a 1 por motor. No cambia el giro, el zoom ni la selección.</summary>
+    public void SetVibration(double left, double right)
+    {
+        _vibration = (left, right);
+        ApplySimulation();
+    }
+
+    private void ApplySimulation()
+    {
+        if (_scene is null) return;
+        _scene.Translucent = _translucent;
+        _scene.SetVibration(_vibration.Left, _vibration.Right);
+        Wake();
+    }
+
     public void ShowView(ControllerViewPreset preset)
     {
         _scene?.ShowView(preset);
@@ -114,6 +134,7 @@ public sealed partial class ControllerView3D : UserControl
             Attach(renderer.CreateSwapChain(1, 1));
             (_scene, _renderer, _resized) = (scene, renderer, true);
             scene.Selected = SelectedControl;
+            ApplySimulation();
             if (first && _settings.AnimationsEnabled) scene.BeginEntrance();
             Wake();
         }

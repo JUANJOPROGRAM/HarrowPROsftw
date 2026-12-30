@@ -29,8 +29,9 @@ public partial class App : Microsoft.UI.Xaml.Application
 
     public App()
     {
-        // Instancia única: si ya hay una abierta, se trae al frente y esta sale.
-        _runningMutex = new Mutex(false, RunningMutexName, out var createdNew);
+        // Instancia única: si ya hay una abierta, se trae al frente y esta sale. La demo no toca nada y puede convivir con ella.
+        var createdNew = true;
+        if (!Demo.IsEnabled) _runningMutex = new Mutex(false, RunningMutexName, out createdNew);
         if (!createdNew)
         {
             BringRunningInstanceToFront();

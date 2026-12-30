@@ -118,6 +118,53 @@ internal static class MeshTools
         Vec2 Texture(Vec2 p) => new(.5 + (p.X - center.X) / half / 2, .5 - (p.Y - center.Y) / half / 2);
     }
 
+    /// <summary>Placa cerrada por las dos caras, centrada en una altura.</summary>
+    public static Mesh Slab(IReadOnlyList<Vec2> outline, double height, double thickness, double bevel)
+    {
+        var half = Extrude(outline, 0, thickness / 2, bevel);
+        var count = half.Vertices.Length;
+        Vertex Side(Vertex v, float sign) => new(new(v.Position.X, v.Position.Y, (float)height + sign * v.Position.Z), v.Normal with { Z = sign * v.Normal.Z }, v.Texture);
+        return new Mesh(
+            [.. half.Vertices.Select(v => Side(v, 1)), .. half.Vertices.Select(v => Side(v, -1))],
+            [.. half.Indices, .. half.Indices.Reverse().Select(i => i + count)]);
+    }
+
+    /// <summary>Tubo redondo que pasa por varios puntos, para los cables.</summary>
+    public static Mesh Tube(IReadOnlyList<Vec3> points, double radius)
+    {
+        const int steps = 10, sides = 10;
+        Vec3 At(int i) => points[Math.Clamp(i, 0, points.Count - 1)];
+        var path = new List<Vec3>();
+        for (var i = 0; i < points.Count - 1; i++)
+            for (var s = 0; s < steps + (i == points.Count - 2 ? 1 : 0); s++)
+            {
+                var t = s / (double)steps;
+                Vec3 a = At(i - 1), b = At(i), c = At(i + 1), d = At(i + 2);
+                path.Add((b * 2 + (c - a) * t + (a * 2 - b * 5 + c * 4 - d) * (t * t) + (b * 3 - a - c * 3 + d) * (t * t * t)) * .5);
+            }
+
+        var builder = new MeshBuilder();
+        var across = new Vec3(0, 0, 1);
+        var previous = new int[sides];
+        for (var i = 0; i < path.Count; i++)
+        {
+            var along = (path[Math.Min(i + 1, path.Count - 1)] - path[Math.Max(i - 1, 0)]).Normalized();
+            across = (across - along * Vec3.Dot(across, along)).Normalized();
+            var other = Vec3.Cross(along, across);
+            var ring = new int[sides];
+            for (var s = 0; s < sides; s++)
+            {
+                var (sin, cos) = Math.SinCos(Math.Tau * s / sides);
+                var normal = across * cos + other * sin;
+                ring[s] = builder.Add(path[i] + normal * radius, normal);
+            }
+            if (i > 0)
+                for (var s = 0; s < sides; s++) builder.Quad(previous[s], previous[(s + 1) % sides], ring[(s + 1) % sides], ring[s]);
+            previous = ring;
+        }
+        return builder.Build();
+    }
+
     /// <summary>
     /// Recorre un camino en el plano XY con una sección cerrada (normal del camino, Z) y extremos redondeados.
     /// Con <paramref name="straighten"/> cerca de 1 la sección se mantiene vertical, para que las piezas anchas no se plieguen.

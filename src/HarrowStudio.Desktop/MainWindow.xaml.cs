@@ -33,6 +33,7 @@ public sealed partial class MainWindow : Window
     private bool _closingAfterSave;
     private bool _loaded;
     private int _idleTicks;
+    private readonly VibrationModel _vibration;
 
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _noticeTimer;
 
@@ -41,9 +42,13 @@ public sealed partial class MainWindow : Window
 
     public MainWindow(IControllerInput? controllerInput = null, IProfileRepository? profileRepository = null)
     {
+        controllerInput ??= new XInputControllerInput();
         ViewModel = new MainViewModel(
             new ProfileService(profileRepository ?? new JsonProfileRepository()),
-            controllerInput ?? new XInputControllerInput());
+            controllerInput);
+        _vibration = new VibrationModel(ViewModel, (IControllerVibration)controllerInput);
+        // Último recurso si la app termina sin pasar por el cierre de la ventana.
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => _vibration.StopMotors();
 
         InitializeComponent();
         Title = WindowTitle;
@@ -56,7 +61,7 @@ public sealed partial class MainWindow : Window
         ConfigureTitleBar();
         ConfigureSizeAndPosition();
 
-        ControllerPage.Initialize(ViewModel);
+        ControllerPage.Initialize(ViewModel, _vibration);
         MacrosPage.Initialize(ViewModel);
         Updates = new UpdateManager(ViewModel.FlushAsync);
         Updates.PropertyChanged += Updates_PropertyChanged;
@@ -197,6 +202,7 @@ public sealed partial class MainWindow : Window
 
     private async void OnAppWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
+        _vibration.Stop();
         _controllerTimer.Stop();
         if (_closingAfterSave || !ViewModel.HasPendingSave) return;
 
@@ -233,7 +239,11 @@ public sealed partial class MainWindow : Window
         foreach (var page in new FrameworkElement[] { ControllerPage, MacrosPage, ProfilePage })
             page.Visibility = ReferenceEquals(page, target) ? Visibility.Visible : Visibility.Collapsed;
 
-        if (!ReferenceEquals(target, ControllerPage)) ControllerPage.CancelCapture(null);
+        if (!ReferenceEquals(target, ControllerPage))
+        {
+            ControllerPage.CancelCapture(null);
+            _vibration.Stop();
+        }
         FadeIn(target);
     }
 
